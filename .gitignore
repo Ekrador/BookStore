@@ -1,0 +1,6 @@
+.idea/
+.vscode/
+node_modules/
+frontend/dist/
+coverage/
+*.log
