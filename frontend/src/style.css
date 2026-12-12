@@ -42,3 +42,23 @@ h1 { margin: 0; font-size: clamp(34px, 7vw, 54px); letter-spacing: -.045em; }
 .status { display: inline-flex; align-items: center; gap: 9px; color: #416a4b; font-size: 14px; font-weight: 600; }
 
 .status i { width: 9px; height: 9px; border-radius: 50%; background: #5da36d; box-shadow: 0 0 0 4px #e8f3e9; }
+
+h2 { margin: 32px 0 16px; font-size: 22px; }
+
+.book-list { margin: 0; padding: 0; list-style: none; }
+
+.book { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 0; border-top: 1px solid #e6e0d5; }
+
+.book div { display: grid; gap: 6px; }
+
+.book-cover, .book-cover-placeholder { width: 64px; height: 88px; flex-shrink: 0; border-radius: 4px; }
+
+.book-cover { object-fit: cover; }
+
+.book-cover-placeholder { display: grid; place-items: center; padding: 6px; background: #e6e0d5; color: #68645c; font-size: 11px; text-align: center; }
+
+.book-author, .book div span { color: #68645c; }
+
+.price { flex-shrink: 0; font-weight: 700; }
+
+.error { color: #a33434; }

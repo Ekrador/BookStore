@@ -39,6 +39,7 @@ func (s *GRPCServer) ListActiveBooks(ctx context.Context, _ *catalogv1.ListActiv
 			Author:   book.Author,
 			Price:    book.Price,
 			IsActive: book.IsActive,
+			ImageKey: book.ImageKey,
 		})
 	}
 

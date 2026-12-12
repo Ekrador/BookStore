@@ -66,6 +66,7 @@ type Book struct {
 	Author        string                 `protobuf:"bytes,3,opt,name=author,proto3" json:"author,omitempty"`
 	Price         string                 `protobuf:"bytes,4,opt,name=price,proto3" json:"price,omitempty"`
 	IsActive      bool                   `protobuf:"varint,5,opt,name=is_active,json=isActive,proto3" json:"is_active,omitempty"`
+	ImageKey      string                 `protobuf:"bytes,6,opt,name=image_key,json=imageKey,proto3" json:"image_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -135,6 +136,13 @@ func (x *Book) GetIsActive() bool {
 	return false
 }
 
+func (x *Book) GetImageKey() string {
+	if x != nil {
+		return x.ImageKey
+	}
+	return ""
+}
+
 // Ответ со списком активных книг.
 type ListActiveBooksResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -185,13 +193,14 @@ var File_catalog_v1_catalog_proto protoreflect.FileDescriptor
 const file_catalog_v1_catalog_proto_rawDesc = "" +
 	"\n" +
 	"\x18catalog/v1/catalog.proto\x12\x14bookstore.catalog.v1\"\x18\n" +
-	"\x16ListActiveBooksRequest\"w\n" +
+	"\x16ListActiveBooksRequest\"\x94\x01\n" +
 	"\x04Book\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x16\n" +
 	"\x06author\x18\x03 \x01(\tR\x06author\x12\x14\n" +
 	"\x05price\x18\x04 \x01(\tR\x05price\x12\x1b\n" +
-	"\tis_active\x18\x05 \x01(\bR\bisActive\"K\n" +
+	"\tis_active\x18\x05 \x01(\bR\bisActive\x12\x1b\n" +
+	"\timage_key\x18\x06 \x01(\tR\bimageKey\"K\n" +
 	"\x17ListActiveBooksResponse\x120\n" +
 	"\x05books\x18\x01 \x03(\v2\x1a.bookstore.catalog.v1.BookR\x05books2\x80\x01\n" +
 	"\x0eCatalogService\x12n\n" +

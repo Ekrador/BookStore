@@ -20,6 +20,11 @@ type healthResponse struct {
 // Run запускает HTTP-эндпоинт проверки состояния приложения. Тот же бинарный файл
 // принимает аргумент "healthcheck" для периодической проверки Docker.
 func Run(serviceName string) error {
+	return RunWithHandler(serviceName, nil)
+}
+
+// RunWithHandler запускает HTTP-сервер проверки состояния и переданный обработчик приложения.
+func RunWithHandler(serviceName string, appHandler http.Handler) error {
 	if IsHealthcheck() {
 		return checkHealth()
 	}
@@ -29,6 +34,9 @@ func Run(serviceName string) error {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(healthResponse{Service: serviceName, Status: "ok"})
 	})
+	if appHandler != nil {
+		mux.Handle("/", appHandler)
+	}
 
 	addr := os.Getenv("HTTP_ADDR")
 	if addr == "" {
