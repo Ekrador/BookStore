@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 440">
+  <rect width="320" height="440" fill="#3b5d50"/>
+  <path d="M0 0h320L120 440H0Z" fill="#6d8b74"/>
+  <path d="M48 38h224v364H48z" fill="none" stroke="#f4f1de" stroke-width="3"/>
+  <path d="M160 75v290M85 220h150" stroke="#f4f1de" stroke-width="2" opacity=".8"/>
+  <text x="160" y="165" fill="#fff" font-family="sans-serif" font-size="20" text-anchor="middle">ДЕМО-КНИГА</text>
+  <text x="160" y="245" fill="#fff" font-family="sans-serif" font-size="27" font-weight="700" text-anchor="middle">Каталог 3</text>
+  <text x="160" y="370" fill="#f4f1de" font-family="sans-serif" font-size="16" text-anchor="middle">Тестовый автор 3</text>
+</svg>
