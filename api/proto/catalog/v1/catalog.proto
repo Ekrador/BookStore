@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package bookstore.catalog.v1;
+
+option go_package = "bookstore/gen/go/catalog/v1;catalogv1";
+
+// Запрос списка активных книг.
+message ListActiveBooksRequest {}
+
+// Книга, возвращаемая сервисом каталога.
+message Book {
+  int64 id = 1;
+  string title = 2;
+  string author = 3;
+  string price = 4;
+  bool is_active = 5;
+}
+
+// Ответ со списком активных книг.
+message ListActiveBooksResponse {
+  repeated Book books = 1;
+}
+
+// Сервис предоставляет операции чтения каталога.
+service CatalogService {
+  // Возвращает список активных книг.
+  rpc ListActiveBooks(ListActiveBooksRequest) returns (ListActiveBooksResponse);
+}

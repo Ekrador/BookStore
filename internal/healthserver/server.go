@@ -17,8 +17,8 @@ type healthResponse struct {
 	Status  string `json:"status"`
 }
 
-// Run starts the HTTP health endpoint for one application. The same binary
-// accepts the "healthcheck" argument for Docker's periodic probe.
+// Run запускает HTTP-эндпоинт проверки состояния приложения. Тот же бинарный файл
+// принимает аргумент "healthcheck" для периодической проверки Docker.
 func Run(serviceName string) error {
 	if IsHealthcheck() {
 		return checkHealth()
@@ -59,7 +59,7 @@ func Run(serviceName string) error {
 	return nil
 }
 
-// IsHealthcheck reports whether Docker launched this binary for its health probe.
+// IsHealthcheck сообщает, запустил ли Docker этот бинарный файл для проверки состояния.
 func IsHealthcheck() bool {
 	return len(os.Args) > 1 && os.Args[1] == "healthcheck"
 }

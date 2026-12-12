@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Book is the catalog record read from catalog_db.
+// Book представляет запись каталога, прочитанную из catalog_db.
 type Book struct {
 	ID       int64  `json:"id"`
 	Title    string `json:"title"`
@@ -16,7 +16,7 @@ type Book struct {
 	IsActive bool   `json:"is_active"`
 }
 
-// PostgresRepository reads catalog data from PostgreSQL.
+// PostgresRepository читает данные каталога из PostgreSQL.
 type PostgresRepository struct {
 	pool *pgxpool.Pool
 }
@@ -25,7 +25,7 @@ func NewPostgresRepository(pool *pgxpool.Pool) *PostgresRepository {
 	return &PostgresRepository{pool: pool}
 }
 
-// ListActiveBooks returns active books ordered by their database ID.
+// ListActiveBooks возвращает активные книги в порядке их идентификаторов.
 func (r *PostgresRepository) ListActiveBooks(ctx context.Context) ([]Book, error) {
 	const query = `
 		SELECT id, title, author, price::text, is_active
