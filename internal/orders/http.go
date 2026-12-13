@@ -2,11 +2,8 @@ package orders
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -27,11 +24,11 @@ const (
 
 type HTTPHandler struct {
 	repository Repository
-	books      BookReader
+	catalog    Catalog
 }
 
-func NewHTTPHandler(repository Repository, books BookReader) *HTTPHandler {
-	return &HTTPHandler{repository: repository, books: books}
+func NewHTTPHandler(repository Repository, catalog Catalog) *HTTPHandler {
+	return &HTTPHandler{repository: repository, catalog: catalog}
 }
 
 type createOrderRequest struct {
@@ -87,9 +84,9 @@ func (h *HTTPHandler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 		bookIDs = append(bookIDs, item.BookID)
 	}
 
-	catalogCtx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-	defer cancel()
-	books, err := h.books.GetActiveBooksByIDs(catalogCtx, bookIDs)
+	readCtx, cancelRead := context.WithTimeout(r.Context(), 3*time.Second)
+	books, err := h.catalog.GetActiveBooksByIDs(readCtx, bookIDs)
+	cancelRead()
 	if err != nil {
 		if status.Code(err) == codes.DeadlineExceeded {
 			writeError(w, http.StatusGatewayTimeout, "Каталог не ответил вовремя")
@@ -106,23 +103,23 @@ func (h *HTTPHandler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 	}
 
 	order := Order{
-		Status:          PendingStock,
+		Status:          PendingPayment,
 		CustomerEmail:   strings.TrimSpace(request.CustomerEmail),
 		RecipientName:   strings.TrimSpace(request.RecipientName),
 		RecipientPhone:  strings.TrimSpace(request.RecipientPhone),
 		ShippingAddress: strings.TrimSpace(request.ShippingAddress),
 		Items:           make([]Item, 0, len(request.Items)),
 	}
+	availabilityIssues := make([]InventoryAvailabilityIssue, 0)
 	totalKopecks := int64(0)
 	for _, requestedItem := range request.Items {
 		book, exists := bookByID[requestedItem.BookID]
 		if !exists {
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("Книга с ID %d отсутствует или неактивна", requestedItem.BookID))
-			return
-		}
-		if int32(requestedItem.Quantity) > book.AvailableQuantity {
-			writeError(w, http.StatusConflict, fmt.Sprintf("Для книги с ID %d в наличии только %d шт.", book.ID, book.AvailableQuantity))
-			return
+			availabilityIssues = append(availabilityIssues, InventoryAvailabilityIssue{
+				BookID: requestedItem.BookID, RequestedQuantity: int32(requestedItem.Quantity),
+				AvailableQuantity: 0, Reason: "unavailable",
+			})
+			continue
 		}
 		unitPriceKopecks := book.PriceKopecks
 		if unitPriceKopecks < 0 {
@@ -150,19 +147,46 @@ func (h *HTTPHandler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 			LineTotalKopecks: lineTotalKopecks,
 		})
 	}
+	if len(availabilityIssues) > 0 {
+		writeAvailabilityError(w, "Некоторые книги больше недоступны. Корзина скорректирована по актуальным остаткам.", availabilityIssues)
+		return
+	}
 	order.TotalKopecks = totalKopecks
 
-	orderID, err := newUUID()
-	if err != nil {
-		log.Printf("generate order ID: %v", err)
-		writeError(w, http.StatusInternalServerError, "Не удалось создать заказ")
+	// Ключ идемпотентности одновременно задаёт стабильный ID операции резервирования.
+	// Повтор запроса после сетевого сбоя сможет безопасно продолжить тот же сценарий.
+	order.ID = idempotencyKey
+	reserveItems := make([]ReservationItem, 0, len(order.Items))
+	for _, item := range order.Items {
+		reserveItems = append(reserveItems, ReservationItem{BookID: item.BookID, Quantity: int32(item.Quantity)})
+	}
+	reserveCtx, cancelReserve := context.WithTimeout(r.Context(), 3*time.Second)
+	reserved, issues, reserveErr := h.catalog.ReserveInventory(reserveCtx, order.ID, reserveItems)
+	deadlineExceeded := errors.Is(reserveCtx.Err(), context.DeadlineExceeded)
+	cancelReserve()
+	if reserveErr != nil {
+		if status.Code(reserveErr) == codes.AlreadyExists {
+			writeError(w, http.StatusConflict, "Ключ запроса уже использован для другой корзины")
+			return
+		}
+		if status.Code(reserveErr) == codes.DeadlineExceeded || deadlineExceeded {
+			writeError(w, http.StatusGatewayTimeout, "Проверка наличия заняла слишком много времени; попробуйте ещё раз")
+			return
+		}
+		log.Printf("reserve inventory for request %s: %v", order.ID, reserveErr)
+		writeError(w, http.StatusServiceUnavailable, "Не удалось проверить наличие; попробуйте ещё раз")
+		return
+	}
+	if !reserved {
+		writeAvailabilityError(w, "Корзина обновлена по актуальным остаткам. Проверьте изменения и оформите заказ ещё раз.", issues)
 		return
 	}
 
-	createdOrder, created, err := h.repository.Create(r.Context(), orderID, idempotencyKey, order)
+	createdOrder, created, err := h.repository.Create(r.Context(), order.ID, idempotencyKey, order)
 	if err != nil {
-		log.Printf("save order: %v", err)
-		writeError(w, http.StatusInternalServerError, "Не удалось сохранить заказ")
+		// Резерв остаётся привязан к ключу запроса: повтор с тем же ключом продолжит сохранение.
+		log.Printf("save order after inventory reservation %s: %v", order.ID, err)
+		writeError(w, http.StatusInternalServerError, "Остатки зарезервированы, но заказ не удалось сохранить. Повторите оформление")
 		return
 	}
 
@@ -175,6 +199,15 @@ func (h *HTTPHandler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewEncoder(w).Encode(createdOrder); err != nil {
 		log.Printf("encode created order response: %v", err)
 	}
+}
+
+func writeAvailabilityError(w http.ResponseWriter, message string, issues []InventoryAvailabilityIssue) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(struct {
+		Error string                       `json:"error"`
+		Items []InventoryAvailabilityIssue `json:"items"`
+	}{Error: message, Items: issues})
 }
 
 func validateCustomer(request createOrderRequest) string {
@@ -215,17 +248,6 @@ func isUUID(value string) bool {
 		}
 	}
 	return true
-}
-
-func newUUID() (string, error) {
-	var value [16]byte
-	if _, err := rand.Read(value[:]); err != nil {
-		return "", err
-	}
-	value[6] = (value[6] & 0x0f) | 0x40
-	value[8] = (value[8] & 0x3f) | 0x80
-	encoded := hex.EncodeToString(value[:])
-	return encoded[:8] + "-" + encoded[8:12] + "-" + encoded[12:16] + "-" + encoded[16:20] + "-" + encoded[20:], nil
 }
 
 func writeError(w http.ResponseWriter, statusCode int, message string) {

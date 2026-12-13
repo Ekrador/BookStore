@@ -122,6 +122,31 @@ function App() {
       });
       const result = await response.json();
       if (!response.ok) {
+        if (response.status === 409 && Array.isArray(result.items)) {
+          const issuesByBookID = new Map(result.items.map((issue) => [issue.book_id, issue]));
+          setBooks((current) => current.map((book) => {
+            const issue = issuesByBookID.get(book.id);
+            return issue ? { ...book, available_quantity: issue.available_quantity } : book;
+          }));
+
+          const changes = [];
+          const correctedCart = cart.flatMap((item) => {
+            const issue = issuesByBookID.get(item.id);
+            if (!issue) return [item];
+            if (issue.available_quantity <= 0) {
+              changes.push(`«${item.title}» удалена из корзины: сейчас нет в наличии.`);
+              return [];
+            }
+            if (item.quantity > issue.available_quantity) {
+              changes.push(`«${item.title}»: количество уменьшено с ${item.quantity} до ${issue.available_quantity} шт.`);
+            }
+            return [{ ...item, available_quantity: issue.available_quantity, quantity: Math.min(item.quantity, issue.available_quantity) }];
+          });
+          setCart(correctedCart);
+          setCartNotice([result.error, ...changes].filter(Boolean).join(' '));
+          setOrderError('');
+          return;
+        }
         throw new Error(result.error || 'Не удалось создать заказ');
       }
 
@@ -193,6 +218,8 @@ function App() {
           </ul>
         )}
 
+        {cartNotice && <p className="stock-notice" role="status">{cartNotice}</p>}
+
         {cart.length > 0 && (
           <section className="checkout">
             <h2>Корзина</h2>
@@ -219,7 +246,6 @@ function App() {
                 </li>
               ))}
             </ul>
-            {cartNotice && <p className="stock-notice">{cartNotice}</p>}
             <p className="order-total">Итого: {rubles.format(totalKopecks / 100)}</p>
 
             <h2>Данные для доставки</h2>
@@ -269,7 +295,7 @@ function App() {
               </label>
               {orderError && <p className="error">{orderError}</p>}
               <button type="submit" disabled={orderBusy}>
-                {orderBusy ? 'Создаём заказ…' : 'Оформить заказ'}
+                {orderBusy ? 'Проверяем наличие товаров…' : 'Оформить заказ'}
               </button>
             </form>
           </section>

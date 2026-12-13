@@ -53,6 +53,10 @@ func main() {
 	}
 	log.Printf("connected to catalog_db; read %d active books", len(books))
 
+	workerCtx, cancelWorkers := context.WithCancel(context.Background())
+	defer cancelWorkers()
+	go runReservationExpiry(workerCtx, repository)
+
 	listener, err := net.Listen("tcp", grpcAddr)
 	if err != nil {
 		log.Fatalf("listen for gRPC on %s: %v", grpcAddr, err)
@@ -70,5 +74,28 @@ func main() {
 	if err := healthserver.Run("catalog-service"); err != nil {
 		grpcServer.Stop()
 		log.Fatal(err)
+	}
+}
+
+func runReservationExpiry(ctx context.Context, repository *catalog.PostgresRepository) {
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+
+	expireExpiredReservations(ctx, repository)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			expireExpiredReservations(ctx, repository)
+		}
+	}
+}
+
+func expireExpiredReservations(ctx context.Context, repository *catalog.PostgresRepository) {
+	expireCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := repository.ReleaseExpiredReservations(expireCtx); err != nil {
+		log.Printf("release expired inventory reservations: %v", err)
 	}
 }

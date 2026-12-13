@@ -286,6 +286,234 @@ func (x *GetActiveBooksByIDsResponse) GetBooks() []*Book {
 	return nil
 }
 
+// Одна позиция, для которой нужно зарезервировать остаток.
+type ReserveInventoryItem struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	BookId        int64                  `protobuf:"varint,1,opt,name=book_id,json=bookId,proto3" json:"book_id,omitempty"`
+	Quantity      int32                  `protobuf:"varint,2,opt,name=quantity,proto3" json:"quantity,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReserveInventoryItem) Reset() {
+	*x = ReserveInventoryItem{}
+	mi := &file_catalog_v1_catalog_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReserveInventoryItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReserveInventoryItem) ProtoMessage() {}
+
+func (x *ReserveInventoryItem) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_catalog_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReserveInventoryItem.ProtoReflect.Descriptor instead.
+func (*ReserveInventoryItem) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ReserveInventoryItem) GetBookId() int64 {
+	if x != nil {
+		return x.BookId
+	}
+	return 0
+}
+
+func (x *ReserveInventoryItem) GetQuantity() int32 {
+	if x != nil {
+		return x.Quantity
+	}
+	return 0
+}
+
+// Запрос резервирования остатков для заказа.
+type ReserveInventoryRequest struct {
+	state         protoimpl.MessageState  `protogen:"open.v1"`
+	OrderId       string                  `protobuf:"bytes,1,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	Items         []*ReserveInventoryItem `protobuf:"bytes,2,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReserveInventoryRequest) Reset() {
+	*x = ReserveInventoryRequest{}
+	mi := &file_catalog_v1_catalog_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReserveInventoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReserveInventoryRequest) ProtoMessage() {}
+
+func (x *ReserveInventoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_catalog_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReserveInventoryRequest.ProtoReflect.Descriptor instead.
+func (*ReserveInventoryRequest) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ReserveInventoryRequest) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *ReserveInventoryRequest) GetItems() []*ReserveInventoryItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+// Ответ содержит результат резервирования; при отказе — позиции с актуальными остатками.
+type ReserveInventoryResponse struct {
+	state         protoimpl.MessageState        `protogen:"open.v1"`
+	Reserved      bool                          `protobuf:"varint,1,opt,name=reserved,proto3" json:"reserved,omitempty"`
+	Issues        []*InventoryAvailabilityIssue `protobuf:"bytes,2,rep,name=issues,proto3" json:"issues,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReserveInventoryResponse) Reset() {
+	*x = ReserveInventoryResponse{}
+	mi := &file_catalog_v1_catalog_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReserveInventoryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReserveInventoryResponse) ProtoMessage() {}
+
+func (x *ReserveInventoryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_catalog_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReserveInventoryResponse.ProtoReflect.Descriptor instead.
+func (*ReserveInventoryResponse) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ReserveInventoryResponse) GetReserved() bool {
+	if x != nil {
+		return x.Reserved
+	}
+	return false
+}
+
+func (x *ReserveInventoryResponse) GetIssues() []*InventoryAvailabilityIssue {
+	if x != nil {
+		return x.Issues
+	}
+	return nil
+}
+
+// Одна позиция, которую нельзя зарезервировать в запрошенном количестве.
+type InventoryAvailabilityIssue struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	BookId            int64                  `protobuf:"varint,1,opt,name=book_id,json=bookId,proto3" json:"book_id,omitempty"`
+	RequestedQuantity int32                  `protobuf:"varint,2,opt,name=requested_quantity,json=requestedQuantity,proto3" json:"requested_quantity,omitempty"`
+	AvailableQuantity int32                  `protobuf:"varint,3,opt,name=available_quantity,json=availableQuantity,proto3" json:"available_quantity,omitempty"`
+	Reason            string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *InventoryAvailabilityIssue) Reset() {
+	*x = InventoryAvailabilityIssue{}
+	mi := &file_catalog_v1_catalog_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InventoryAvailabilityIssue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InventoryAvailabilityIssue) ProtoMessage() {}
+
+func (x *InventoryAvailabilityIssue) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_catalog_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InventoryAvailabilityIssue.ProtoReflect.Descriptor instead.
+func (*InventoryAvailabilityIssue) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *InventoryAvailabilityIssue) GetBookId() int64 {
+	if x != nil {
+		return x.BookId
+	}
+	return 0
+}
+
+func (x *InventoryAvailabilityIssue) GetRequestedQuantity() int32 {
+	if x != nil {
+		return x.RequestedQuantity
+	}
+	return 0
+}
+
+func (x *InventoryAvailabilityIssue) GetAvailableQuantity() int32 {
+	if x != nil {
+		return x.AvailableQuantity
+	}
+	return 0
+}
+
+func (x *InventoryAvailabilityIssue) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
 var File_catalog_v1_catalog_proto protoreflect.FileDescriptor
 
 const file_catalog_v1_catalog_proto_rawDesc = "" +
@@ -305,10 +533,25 @@ const file_catalog_v1_catalog_proto_rawDesc = "" +
 	"\x1aGetActiveBooksByIDsRequest\x12\x10\n" +
 	"\x03ids\x18\x01 \x03(\x03R\x03ids\"O\n" +
 	"\x1bGetActiveBooksByIDsResponse\x120\n" +
-	"\x05books\x18\x01 \x03(\v2\x1a.bookstore.catalog.v1.BookR\x05books2\xfc\x01\n" +
+	"\x05books\x18\x01 \x03(\v2\x1a.bookstore.catalog.v1.BookR\x05books\"K\n" +
+	"\x14ReserveInventoryItem\x12\x17\n" +
+	"\abook_id\x18\x01 \x01(\x03R\x06bookId\x12\x1a\n" +
+	"\bquantity\x18\x02 \x01(\x05R\bquantity\"v\n" +
+	"\x17ReserveInventoryRequest\x12\x19\n" +
+	"\border_id\x18\x01 \x01(\tR\aorderId\x12@\n" +
+	"\x05items\x18\x02 \x03(\v2*.bookstore.catalog.v1.ReserveInventoryItemR\x05items\"\x80\x01\n" +
+	"\x18ReserveInventoryResponse\x12\x1a\n" +
+	"\breserved\x18\x01 \x01(\bR\breserved\x12H\n" +
+	"\x06issues\x18\x02 \x03(\v20.bookstore.catalog.v1.InventoryAvailabilityIssueR\x06issues\"\xab\x01\n" +
+	"\x1aInventoryAvailabilityIssue\x12\x17\n" +
+	"\abook_id\x18\x01 \x01(\x03R\x06bookId\x12-\n" +
+	"\x12requested_quantity\x18\x02 \x01(\x05R\x11requestedQuantity\x12-\n" +
+	"\x12available_quantity\x18\x03 \x01(\x05R\x11availableQuantity\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason2\xef\x02\n" +
 	"\x0eCatalogService\x12n\n" +
 	"\x0fListActiveBooks\x12,.bookstore.catalog.v1.ListActiveBooksRequest\x1a-.bookstore.catalog.v1.ListActiveBooksResponse\x12z\n" +
-	"\x13GetActiveBooksByIDs\x120.bookstore.catalog.v1.GetActiveBooksByIDsRequest\x1a1.bookstore.catalog.v1.GetActiveBooksByIDsResponseB'Z%bookstore/gen/go/catalog/v1;catalogv1b\x06proto3"
+	"\x13GetActiveBooksByIDs\x120.bookstore.catalog.v1.GetActiveBooksByIDsRequest\x1a1.bookstore.catalog.v1.GetActiveBooksByIDsResponse\x12q\n" +
+	"\x10ReserveInventory\x12-.bookstore.catalog.v1.ReserveInventoryRequest\x1a..bookstore.catalog.v1.ReserveInventoryResponseB'Z%bookstore/gen/go/catalog/v1;catalogv1b\x06proto3"
 
 var (
 	file_catalog_v1_catalog_proto_rawDescOnce sync.Once
@@ -322,26 +565,34 @@ func file_catalog_v1_catalog_proto_rawDescGZIP() []byte {
 	return file_catalog_v1_catalog_proto_rawDescData
 }
 
-var file_catalog_v1_catalog_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_catalog_v1_catalog_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_catalog_v1_catalog_proto_goTypes = []any{
 	(*ListActiveBooksRequest)(nil),      // 0: bookstore.catalog.v1.ListActiveBooksRequest
 	(*Book)(nil),                        // 1: bookstore.catalog.v1.Book
 	(*ListActiveBooksResponse)(nil),     // 2: bookstore.catalog.v1.ListActiveBooksResponse
 	(*GetActiveBooksByIDsRequest)(nil),  // 3: bookstore.catalog.v1.GetActiveBooksByIDsRequest
 	(*GetActiveBooksByIDsResponse)(nil), // 4: bookstore.catalog.v1.GetActiveBooksByIDsResponse
+	(*ReserveInventoryItem)(nil),        // 5: bookstore.catalog.v1.ReserveInventoryItem
+	(*ReserveInventoryRequest)(nil),     // 6: bookstore.catalog.v1.ReserveInventoryRequest
+	(*ReserveInventoryResponse)(nil),    // 7: bookstore.catalog.v1.ReserveInventoryResponse
+	(*InventoryAvailabilityIssue)(nil),  // 8: bookstore.catalog.v1.InventoryAvailabilityIssue
 }
 var file_catalog_v1_catalog_proto_depIdxs = []int32{
 	1, // 0: bookstore.catalog.v1.ListActiveBooksResponse.books:type_name -> bookstore.catalog.v1.Book
 	1, // 1: bookstore.catalog.v1.GetActiveBooksByIDsResponse.books:type_name -> bookstore.catalog.v1.Book
-	0, // 2: bookstore.catalog.v1.CatalogService.ListActiveBooks:input_type -> bookstore.catalog.v1.ListActiveBooksRequest
-	3, // 3: bookstore.catalog.v1.CatalogService.GetActiveBooksByIDs:input_type -> bookstore.catalog.v1.GetActiveBooksByIDsRequest
-	2, // 4: bookstore.catalog.v1.CatalogService.ListActiveBooks:output_type -> bookstore.catalog.v1.ListActiveBooksResponse
-	4, // 5: bookstore.catalog.v1.CatalogService.GetActiveBooksByIDs:output_type -> bookstore.catalog.v1.GetActiveBooksByIDsResponse
-	4, // [4:6] is the sub-list for method output_type
-	2, // [2:4] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	5, // 2: bookstore.catalog.v1.ReserveInventoryRequest.items:type_name -> bookstore.catalog.v1.ReserveInventoryItem
+	8, // 3: bookstore.catalog.v1.ReserveInventoryResponse.issues:type_name -> bookstore.catalog.v1.InventoryAvailabilityIssue
+	0, // 4: bookstore.catalog.v1.CatalogService.ListActiveBooks:input_type -> bookstore.catalog.v1.ListActiveBooksRequest
+	3, // 5: bookstore.catalog.v1.CatalogService.GetActiveBooksByIDs:input_type -> bookstore.catalog.v1.GetActiveBooksByIDsRequest
+	6, // 6: bookstore.catalog.v1.CatalogService.ReserveInventory:input_type -> bookstore.catalog.v1.ReserveInventoryRequest
+	2, // 7: bookstore.catalog.v1.CatalogService.ListActiveBooks:output_type -> bookstore.catalog.v1.ListActiveBooksResponse
+	4, // 8: bookstore.catalog.v1.CatalogService.GetActiveBooksByIDs:output_type -> bookstore.catalog.v1.GetActiveBooksByIDsResponse
+	7, // 9: bookstore.catalog.v1.CatalogService.ReserveInventory:output_type -> bookstore.catalog.v1.ReserveInventoryResponse
+	7, // [7:10] is the sub-list for method output_type
+	4, // [4:7] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_catalog_v1_catalog_proto_init() }
@@ -355,7 +606,7 @@ func file_catalog_v1_catalog_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_catalog_v1_catalog_proto_rawDesc), len(file_catalog_v1_catalog_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

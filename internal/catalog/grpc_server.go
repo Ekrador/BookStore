@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"context"
+	"errors"
+	"strings"
 
 	catalogv1 "bookstore/gen/go/catalog/v1"
 
@@ -14,14 +16,64 @@ type BookReader interface {
 	GetActiveBooksByIDs(ctx context.Context, ids []int64) ([]Book, error)
 }
 
+type InventoryReserver interface {
+	ReserveInventory(ctx context.Context, orderID string, items []ReservationItem) (bool, []InventoryAvailabilityIssue, error)
+}
+
+type Repository interface {
+	BookReader
+	InventoryReserver
+}
+
 // GRPCServer реализует gRPC-интерфейс сервиса каталога.
 type GRPCServer struct {
 	catalogv1.UnimplementedCatalogServiceServer
-	books BookReader
+	books Repository
 }
 
-func NewGRPCServer(books BookReader) *GRPCServer {
+func NewGRPCServer(books Repository) *GRPCServer {
 	return &GRPCServer{books: books}
+}
+
+func (s *GRPCServer) ReserveInventory(ctx context.Context, request *catalogv1.ReserveInventoryRequest) (*catalogv1.ReserveInventoryResponse, error) {
+	orderID := strings.TrimSpace(request.GetOrderId())
+	if !isUUID(orderID) {
+		return nil, status.Error(codes.InvalidArgument, "идентификатор заказа должен быть UUID")
+	}
+	if len(request.GetItems()) == 0 || len(request.GetItems()) > 50 {
+		return nil, status.Error(codes.InvalidArgument, "передайте от 1 до 50 позиций заказа")
+	}
+
+	items := make([]ReservationItem, 0, len(request.GetItems()))
+	seen := make(map[int64]struct{}, len(request.GetItems()))
+	for _, item := range request.GetItems() {
+		if item.GetBookId() <= 0 || item.GetQuantity() <= 0 || item.GetQuantity() > 100 {
+			return nil, status.Error(codes.InvalidArgument, "ID книги должен быть положительным, количество — от 1 до 100")
+		}
+		if _, ok := seen[item.GetBookId()]; ok {
+			return nil, status.Error(codes.InvalidArgument, "книга не должна повторяться в списке позиций")
+		}
+		seen[item.GetBookId()] = struct{}{}
+		items = append(items, ReservationItem{BookID: item.GetBookId(), Quantity: item.GetQuantity()})
+	}
+
+	reserved, issues, err := s.books.ReserveInventory(ctx, orderID, items)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrReservationConflict):
+			return nil, status.Error(codes.AlreadyExists, "для заказа уже существует другое резервирование")
+		default:
+			return nil, status.Errorf(codes.Internal, "зарезервировать остатки: %v", err)
+		}
+	}
+	response := &catalogv1.ReserveInventoryResponse{Reserved: reserved}
+	for _, issue := range issues {
+		response.Issues = append(response.Issues, &catalogv1.InventoryAvailabilityIssue{
+			BookId: issue.BookID, RequestedQuantity: issue.RequestedQuantity,
+			AvailableQuantity: issue.AvailableQuantity, Reason: issue.Reason,
+		})
+	}
+	return response, nil
 }
 
 func (s *GRPCServer) ListActiveBooks(ctx context.Context, _ *catalogv1.ListActiveBooksRequest) (*catalogv1.ListActiveBooksResponse, error) {
@@ -80,4 +132,25 @@ func (s *GRPCServer) GetActiveBooksByIDs(ctx context.Context, request *catalogv1
 	}
 
 	return response, nil
+}
+
+func isUUID(value string) bool {
+	if len(value) != 36 {
+		return false
+	}
+	for index := 0; index < len(value); index++ {
+		if index == 8 || index == 13 || index == 18 || index == 23 {
+			if value[index] != '-' {
+				return false
+			}
+			continue
+		}
+		character := value[index]
+		if !((character >= '0' && character <= '9') ||
+			(character >= 'a' && character <= 'f') ||
+			(character >= 'A' && character <= 'F')) {
+			return false
+		}
+	}
+	return true
 }

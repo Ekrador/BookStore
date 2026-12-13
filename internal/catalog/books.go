@@ -2,10 +2,30 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"sort"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+var (
+	ErrBookUnavailable       = errors.New("книга отсутствует, неактивна или не учтена на складе")
+	ErrInsufficientInventory = errors.New("недостаточно свободного остатка")
+	ErrReservationConflict   = errors.New("заказ уже имеет другое состояние резервирования")
+)
+
+type ReservationItem struct {
+	BookID   int64
+	Quantity int32
+}
+
+type InventoryAvailabilityIssue struct {
+	BookID            int64
+	RequestedQuantity int32
+	AvailableQuantity int32
+	Reason            string
+}
 
 // Book представляет запись каталога, прочитанную из catalog_db.
 type Book struct {
@@ -89,4 +109,179 @@ func (r *PostgresRepository) GetActiveBooksByIDs(ctx context.Context, ids []int6
 	}
 
 	return books, nil
+}
+
+// ReserveInventory атомарно резервирует все позиции заказа или не резервирует ни одной.
+func (r *PostgresRepository) ReserveInventory(ctx context.Context, orderID string, items []ReservationItem) (bool, []InventoryAvailabilityIssue, error) {
+	orderedItems := append([]ReservationItem(nil), items...)
+	sort.Slice(orderedItems, func(i, j int) bool {
+		return orderedItems[i].BookID < orderedItems[j].BookID
+	})
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return false, nil, fmt.Errorf("begin inventory reservation transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	const lockOrder = `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`
+	if _, err := tx.Exec(ctx, lockOrder, orderID); err != nil {
+		return false, nil, fmt.Errorf("lock reservation by order ID: %w", err)
+	}
+
+	const existingQuery = `
+		SELECT book_id, quantity, status
+		FROM inventory_reservations
+		WHERE order_id = $1::uuid
+		ORDER BY book_id
+		FOR UPDATE
+	`
+	rows, err := tx.Query(ctx, existingQuery, orderID)
+	if err != nil {
+		return false, nil, fmt.Errorf("query existing inventory reservation: %w", err)
+	}
+	existing := make(map[int64]struct {
+		quantity int32
+		status   string
+	}, len(orderedItems))
+	for rows.Next() {
+		var bookID int64
+		var reservation struct {
+			quantity int32
+			status   string
+		}
+		if err := rows.Scan(&bookID, &reservation.quantity, &reservation.status); err != nil {
+			rows.Close()
+			return false, nil, fmt.Errorf("scan existing inventory reservation: %w", err)
+		}
+		existing[bookID] = reservation
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return false, nil, fmt.Errorf("iterate existing inventory reservations: %w", err)
+	}
+	rows.Close()
+
+	if len(existing) > 0 {
+		if len(existing) != len(orderedItems) {
+			return false, nil, ErrReservationConflict
+		}
+		for _, item := range orderedItems {
+			reservation, ok := existing[item.BookID]
+			if !ok || reservation.quantity != item.Quantity || reservation.status != "reserved" {
+				return false, nil, ErrReservationConflict
+			}
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return false, nil, fmt.Errorf("commit idempotent inventory reservation: %w", err)
+		}
+		return true, nil, nil
+	}
+
+	bookIDs := make([]int64, 0, len(orderedItems))
+	for _, item := range orderedItems {
+		bookIDs = append(bookIDs, item.BookID)
+	}
+
+	const lockInventory = `
+		SELECT b.id, i.quantity, i.reserved_quantity
+		FROM books b
+		JOIN inventory i ON i.book_id = b.id
+		WHERE b.id = ANY($1) AND b.is_active = TRUE
+		ORDER BY b.id
+		FOR UPDATE OF b, i
+	`
+	rows, err = tx.Query(ctx, lockInventory, bookIDs)
+	if err != nil {
+		return false, nil, fmt.Errorf("lock books and inventory for reservation: %w", err)
+	}
+	stockByID := make(map[int64]struct {
+		quantity         int32
+		reservedQuantity int32
+	}, len(orderedItems))
+	for rows.Next() {
+		var bookID int64
+		var stock struct {
+			quantity         int32
+			reservedQuantity int32
+		}
+		if err := rows.Scan(&bookID, &stock.quantity, &stock.reservedQuantity); err != nil {
+			rows.Close()
+			return false, nil, fmt.Errorf("scan locked inventory: %w", err)
+		}
+		stockByID[bookID] = stock
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return false, nil, fmt.Errorf("iterate locked inventory: %w", err)
+	}
+	rows.Close()
+	issues := make([]InventoryAvailabilityIssue, 0)
+	for _, item := range orderedItems {
+		stock, ok := stockByID[item.BookID]
+		if !ok {
+			issues = append(issues, InventoryAvailabilityIssue{
+				BookID: item.BookID, RequestedQuantity: item.Quantity, AvailableQuantity: 0, Reason: "unavailable",
+			})
+			continue
+		}
+		available := stock.quantity - stock.reservedQuantity
+		if available < item.Quantity {
+			issues = append(issues, InventoryAvailabilityIssue{
+				BookID: item.BookID, RequestedQuantity: item.Quantity, AvailableQuantity: available, Reason: "insufficient",
+			})
+		}
+	}
+	if len(issues) > 0 {
+		return false, issues, nil
+	}
+
+	for _, item := range orderedItems {
+		const updateInventory = `
+			UPDATE inventory
+			SET reserved_quantity = reserved_quantity + $2, updated_at = now()
+			WHERE book_id = $1
+		`
+		if _, err := tx.Exec(ctx, updateInventory, item.BookID, item.Quantity); err != nil {
+			return false, nil, fmt.Errorf("increase reserved quantity for book %d: %w", item.BookID, err)
+		}
+
+		const insertReservation = `
+			INSERT INTO inventory_reservations (order_id, book_id, quantity, status, expires_at)
+			VALUES ($1::uuid, $2, $3, 'reserved', now() + interval '15 minutes')
+		`
+		if _, err := tx.Exec(ctx, insertReservation, orderID, item.BookID, item.Quantity); err != nil {
+			return false, nil, fmt.Errorf("insert reservation for book %d: %w", item.BookID, err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return false, nil, fmt.Errorf("commit inventory reservation: %w", err)
+	}
+	return true, nil, nil
+}
+
+// ReleaseExpiredReservations освобождает остатки по истёкшим резервам одним запросом.
+func (r *PostgresRepository) ReleaseExpiredReservations(ctx context.Context) error {
+	const query = `
+		WITH expired AS (
+			UPDATE inventory_reservations
+			SET status = 'released', updated_at = now()
+			WHERE status = 'reserved' AND expires_at <= now()
+			RETURNING book_id, quantity
+		), expired_totals AS (
+			SELECT book_id, SUM(quantity)::integer AS quantity
+			FROM expired
+			GROUP BY book_id
+		)
+		UPDATE inventory i
+		SET reserved_quantity = i.reserved_quantity - expired_totals.quantity,
+			updated_at = now()
+		FROM expired_totals
+		WHERE i.book_id = expired_totals.book_id
+	`
+	if _, err := r.pool.Exec(ctx, query); err != nil {
+		return fmt.Errorf("release expired inventory reservations: %w", err)
+	}
+	return nil
 }

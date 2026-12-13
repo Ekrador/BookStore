@@ -33,6 +33,32 @@ message GetActiveBooksByIDsResponse {
   repeated Book books = 1;
 }
 
+// Одна позиция, для которой нужно зарезервировать остаток.
+message ReserveInventoryItem {
+  int64 book_id = 1;
+  int32 quantity = 2;
+}
+
+// Запрос резервирования остатков для заказа.
+message ReserveInventoryRequest {
+  string order_id = 1;
+  repeated ReserveInventoryItem items = 2;
+}
+
+// Ответ содержит результат резервирования; при отказе — позиции с актуальными остатками.
+message ReserveInventoryResponse {
+  bool reserved = 1;
+  repeated InventoryAvailabilityIssue issues = 2;
+}
+
+// Одна позиция, которую нельзя зарезервировать в запрошенном количестве.
+message InventoryAvailabilityIssue {
+  int64 book_id = 1;
+  int32 requested_quantity = 2;
+  int32 available_quantity = 3;
+  string reason = 4;
+}
+
 // Сервис предоставляет операции чтения каталога.
 service CatalogService {
   // Возвращает список активных книг.
@@ -40,4 +66,7 @@ service CatalogService {
 
   // Возвращает только активные книги с указанными идентификаторами.
   rpc GetActiveBooksByIDs(GetActiveBooksByIDsRequest) returns (GetActiveBooksByIDsResponse);
+
+  // Атомарно резервирует остатки всех позиций заказа.
+  rpc ReserveInventory(ReserveInventoryRequest) returns (ReserveInventoryResponse);
 }

@@ -5,7 +5,11 @@ import (
 	"time"
 )
 
-const PendingStock = "PENDING_STOCK"
+const (
+	PendingStock   = "PENDING_STOCK"
+	PendingPayment = "PENDING_PAYMENT"
+	Rejected       = "REJECTED"
+)
 
 type Book struct {
 	ID                int64
@@ -38,8 +42,26 @@ type Order struct {
 
 type Repository interface {
 	Create(ctx context.Context, id, idempotencyKey string, order Order) (Order, bool, error)
+	UpdateStatus(ctx context.Context, orderID, newStatus, reason string) error
 }
 
 type BookReader interface {
 	GetActiveBooksByIDs(ctx context.Context, ids []int64) ([]Book, error)
+}
+
+type ReservationItem struct {
+	BookID   int64
+	Quantity int32
+}
+
+type InventoryAvailabilityIssue struct {
+	BookID            int64  `json:"book_id"`
+	RequestedQuantity int32  `json:"requested_quantity"`
+	AvailableQuantity int32  `json:"available_quantity"`
+	Reason            string `json:"reason"`
+}
+
+type Catalog interface {
+	BookReader
+	ReserveInventory(ctx context.Context, orderID string, items []ReservationItem) (bool, []InventoryAvailabilityIssue, error)
 }

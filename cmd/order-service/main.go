@@ -87,3 +87,28 @@ func (r catalogBookReader) GetActiveBooksByIDs(ctx context.Context, ids []int64)
 	}
 	return books, nil
 }
+
+func (r catalogBookReader) ReserveInventory(ctx context.Context, orderID string, items []orders.ReservationItem) (bool, []orders.InventoryAvailabilityIssue, error) {
+	request := &catalogv1.ReserveInventoryRequest{
+		OrderId: orderID,
+		Items:   make([]*catalogv1.ReserveInventoryItem, 0, len(items)),
+	}
+	for _, item := range items {
+		request.Items = append(request.Items, &catalogv1.ReserveInventoryItem{
+			BookId:   item.BookID,
+			Quantity: item.Quantity,
+		})
+	}
+	response, err := r.client.ReserveInventory(ctx, request)
+	if err != nil {
+		return false, nil, err
+	}
+	issues := make([]orders.InventoryAvailabilityIssue, 0, len(response.GetIssues()))
+	for _, issue := range response.GetIssues() {
+		issues = append(issues, orders.InventoryAvailabilityIssue{
+			BookID: issue.GetBookId(), RequestedQuantity: issue.GetRequestedQuantity(),
+			AvailableQuantity: issue.GetAvailableQuantity(), Reason: issue.GetReason(),
+		})
+	}
+	return response.GetReserved(), issues, nil
+}

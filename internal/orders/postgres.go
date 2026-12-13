@@ -36,7 +36,7 @@ func (r *PostgresRepository) Create(ctx context.Context, id, idempotencyKey stri
 	err = tx.QueryRow(ctx, insertOrder,
 		id,
 		idempotencyKey,
-		PendingStock,
+		order.Status,
 		order.CustomerEmail,
 		order.RecipientName,
 		order.RecipientPhone,
@@ -91,7 +91,7 @@ func (r *PostgresRepository) Create(ctx context.Context, id, idempotencyKey stri
 		INSERT INTO order_status_history (order_id, previous_status, new_status, reason)
 		VALUES ($1::uuid, NULL, $2, $3)
 	`
-	if _, err := tx.Exec(ctx, insertHistory, order.ID, PendingStock, "Заказ создан; ожидается резервирование остатков"); err != nil {
+	if _, err := tx.Exec(ctx, insertHistory, order.ID, order.Status, "Остатки зарезервированы; заказ создан"); err != nil {
 		return Order{}, false, fmt.Errorf("insert initial order status: %w", err)
 	}
 
@@ -99,6 +99,46 @@ func (r *PostgresRepository) Create(ctx context.Context, id, idempotencyKey stri
 		return Order{}, false, fmt.Errorf("commit create order transaction: %w", err)
 	}
 	return order, true, nil
+}
+
+// UpdateStatus меняет статус заказа и историю в одной транзакции.
+func (r *PostgresRepository) UpdateStatus(ctx context.Context, orderID, newStatus, reason string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin update order status transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var previousStatus string
+	const selectStatus = `SELECT status FROM orders WHERE id = $1::uuid FOR UPDATE`
+	if err := tx.QueryRow(ctx, selectStatus, orderID).Scan(&previousStatus); err != nil {
+		return fmt.Errorf("read order status before update: %w", err)
+	}
+	if previousStatus == newStatus {
+		if err := tx.Commit(ctx); err != nil {
+			return fmt.Errorf("commit unchanged order status: %w", err)
+		}
+		return nil
+	}
+	if previousStatus != PendingStock || (newStatus != PendingPayment && newStatus != Rejected) {
+		return fmt.Errorf("unsupported order status transition: %s -> %s", previousStatus, newStatus)
+	}
+
+	const updateOrder = `UPDATE orders SET status = $2, updated_at = now() WHERE id = $1::uuid`
+	if _, err := tx.Exec(ctx, updateOrder, orderID, newStatus); err != nil {
+		return fmt.Errorf("update order status: %w", err)
+	}
+	const insertHistory = `
+		INSERT INTO order_status_history (order_id, previous_status, new_status, reason)
+		VALUES ($1::uuid, $2, $3, $4)
+	`
+	if _, err := tx.Exec(ctx, insertHistory, orderID, previousStatus, newStatus, reason); err != nil {
+		return fmt.Errorf("insert order status history: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit update order status transaction: %w", err)
+	}
+	return nil
 }
 
 func loadByIdempotencyKey(ctx context.Context, tx pgx.Tx, key string) (Order, error) {
