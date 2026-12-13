@@ -208,7 +208,9 @@ func isUUID(value string) bool {
 			}
 			continue
 		}
-		if _, err := hex.DecodeString(string(character)); err != nil {
+		if !((character >= '0' && character <= '9') ||
+			(character >= 'a' && character <= 'f') ||
+			(character >= 'A' && character <= 'F')) {
 			return false
 		}
 	}
