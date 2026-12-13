@@ -45,6 +45,14 @@ h1 { margin: 0; font-size: clamp(34px, 7vw, 54px); letter-spacing: -.045em; }
 
 h2 { margin: 32px 0 16px; font-size: 22px; }
 
+.main-nav { display: flex; flex-wrap: wrap; gap: 10px; padding: 14px 0 22px; border-bottom: 1px solid #e6e0d5; }
+
+.nav-button { background: #e6e0d5; color: #24231f; }
+
+.nav-button.active { background: #416a4b; color: white; }
+
+.inline-button { display: inline; padding: 0; background: transparent; color: #416a4b; text-decoration: underline; }
+
 .book-list { margin: 0; padding: 0; list-style: none; }
 
 .book { display: flex; align-items: center; gap: 20px; padding: 16px 0; border-top: 1px solid #e6e0d5; }
@@ -126,6 +134,22 @@ button:disabled { opacity: .6; cursor: wait; }
 .checkout-form button { justify-self: start; }
 
 .order-success { padding: 12px; border-radius: 8px; background: #e8f3e9; color: #315a3a; }
+
+.orders-page { display: grid; gap: 16px; }
+
+.order-card { padding: 18px; border: 1px solid #e6e0d5; border-radius: 12px; background: white; }
+
+.order-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
+
+.order-status { color: #416a4b; font-weight: 700; }
+
+.order-date { color: #68645c; font-size: 13px; }
+
+.order-items { display: grid; gap: 8px; margin: 14px 0; padding: 0; list-style: none; }
+
+.order-items li { display: flex; justify-content: space-between; gap: 12px; }
+
+.order-card .order-total { margin-bottom: 0; }
 
 @media (max-width: 640px) {
   .page { padding: 12px; }

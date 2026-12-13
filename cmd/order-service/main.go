@@ -59,6 +59,7 @@ func main() {
 	handler := orders.NewHTTPHandler(repository, bookReader)
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /orders", handler.CreateOrder)
+	mux.HandleFunc("GET /orders", handler.ListOrders)
 
 	if err := healthserver.RunWithHandler("order-service", mux); err != nil {
 		log.Fatal(err)

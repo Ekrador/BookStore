@@ -11,6 +11,18 @@ function newIdempotencyKey() {
   return globalThis.crypto.randomUUID();
 }
 
+const orderStatusLabels = {
+  PENDING_STOCK: 'Проверяется наличие',
+  PENDING_PAYMENT: 'Ожидает оплаты',
+  PAYMENT_PROCESSING: 'Оплата обрабатывается',
+  PAYMENT_FAILED: 'Оплата не прошла',
+  PAID: 'Оплачен, ожидает отправки',
+  COMPLETED: 'Выполнен',
+  CANCELLED: 'Отменён',
+  REJECTED: 'Отклонён',
+  DELIVERY_FAILED: 'Отказ в доставке',
+};
+
 function App() {
   const [books, setBooks] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -27,6 +39,11 @@ function App() {
   const [orderBusy, setOrderBusy] = useState(false);
   const [orderError, setOrderError] = useState('');
   const [createdOrder, setCreatedOrder] = useState(null);
+  const [page, setPage] = useState('catalog');
+  const [orders, setOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersError, setOrdersError] = useState('');
+  const [ordersRevision, setOrdersRevision] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -48,6 +65,34 @@ function App() {
 
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (page !== 'orders') return undefined;
+
+    const controller = new AbortController();
+    setOrdersLoading(true);
+    setOrdersError('');
+
+    fetch('/api/orders', { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) {
+          const result = await response.json();
+          throw new Error(result.error || 'Не удалось загрузить заказы');
+        }
+        return response.json();
+      })
+      .then(setOrders)
+      .catch((requestError) => {
+        if (requestError.name !== 'AbortError') {
+          setOrdersError(requestError.message || 'Не удалось связаться с магазином');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setOrdersLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [page, ordersRevision]);
 
   function addToCart(book) {
     const maxQuantity = Math.min(Number(book.available_quantity ?? 0), 100);
@@ -153,6 +198,8 @@ function App() {
       setCreatedOrder(result);
       setCart([]);
       setIdempotencyKey(newIdempotencyKey());
+      setOrdersRevision((revision) => revision + 1);
+      setPage('orders');
     } catch (requestError) {
       setOrderError(requestError.message || 'Не удалось связаться с магазином');
     } finally {
@@ -168,61 +215,71 @@ function App() {
         <p className="eyebrow">Пет-проект</p>
         <h1>Книжный магазин</h1>
         <p className="description">
-          Каталог загружается через API Gateway. Заказ сохраняется в сервисе заказов.
+          Каталог загружается через API Gateway. Заказы привязаны к гостевой сессии в браузере.
         </p>
-        <h2>Каталог</h2>
-        {loading && <p>Загружаем книги…</p>}
-        {error && <p className="error">{error}</p>}
-        {!loading && !error && books.length === 0 && <p>Активных книг пока нет.</p>}
-        {!loading && !error && books.length > 0 && (
-          <ul className="book-list">
-            {books.map((book) => (
-              <li className="book" key={book.id}>
-                {book.image_url ? (
-                  <img
-                    className="book-cover"
-                    src={book.image_url}
-                    alt={`Обложка: ${book.title}`}
-                    loading="lazy"
-                  />
-                ) : (
-                  <div className="book-cover-placeholder" aria-hidden="true">
-                    Нет обложки
-                  </div>
-                )}
-                <div className="book-info">
-                  <strong>{book.title}</strong>
-                  <span>{book.author}</span>
-                  <span className={book.available_quantity > 0 ? 'stock' : 'stock stock-empty'}>
-                    {book.available_quantity > 0
-                      ? `В наличии: ${book.available_quantity} шт.`
-                      : 'Нет в наличии'}
-                  </span>
-                </div>
-                <span className="price">{rubles.format(book.price_kopecks / 100)}</span>
-                <button
-                  type="button"
-                  disabled={book.available_quantity < 1 || cart.some((item) => (
-                    item.id === book.id && item.quantity >= Math.min(book.available_quantity, 100)
-                  ))}
-                  onClick={() => addToCart(book)}
-                >
-                  {book.available_quantity < 1
-                    ? 'Нет в наличии'
-                    : cart.some((item) => item.id === book.id && item.quantity >= Math.min(book.available_quantity, 100))
-                      ? 'В корзине максимум'
-                      : 'В корзину'}
-                </button>
-              </li>
-            ))}
-          </ul>
+        <nav className="main-nav" aria-label="Разделы магазина">
+          <button type="button" className={page === 'catalog' ? 'nav-button active' : 'nav-button'} onClick={() => setPage('catalog')}>
+            Каталог
+          </button>
+          <button type="button" className={page === 'cart' ? 'nav-button active' : 'nav-button'} onClick={() => setPage('cart')}>
+            Корзина ({cart.reduce((sum, item) => sum + item.quantity, 0)})
+          </button>
+          <button type="button" className={page === 'orders' ? 'nav-button active' : 'nav-button'} onClick={() => setPage('orders')}>
+            Заказы
+          </button>
+        </nav>
+
+        {page === 'catalog' && (
+          <section>
+            <h2>Каталог</h2>
+            {loading && <p>Загружаем книги…</p>}
+            {error && <p className="error">{error}</p>}
+            {!loading && !error && books.length === 0 && <p>Активных книг пока нет.</p>}
+            {!loading && !error && books.length > 0 && (
+              <ul className="book-list">
+                {books.map((book) => (
+                  <li className="book" key={book.id}>
+                    {book.image_url ? (
+                      <img className="book-cover" src={book.image_url} alt={`Обложка: ${book.title}`} loading="lazy" />
+                    ) : (
+                      <div className="book-cover-placeholder" aria-hidden="true">Нет обложки</div>
+                    )}
+                    <div className="book-info">
+                      <strong>{book.title}</strong>
+                      <span>{book.author}</span>
+                      <span className={book.available_quantity > 0 ? 'stock' : 'stock stock-empty'}>
+                        {book.available_quantity > 0 ? `В наличии: ${book.available_quantity} шт.` : 'Нет в наличии'}
+                      </span>
+                    </div>
+                    <span className="price">{rubles.format(book.price_kopecks / 100)}</span>
+                    <button
+                      type="button"
+                      disabled={book.available_quantity < 1 || cart.some((item) => (
+                        item.id === book.id && item.quantity >= Math.min(book.available_quantity, 100)
+                      ))}
+                      onClick={() => addToCart(book)}
+                    >
+                      {book.available_quantity < 1
+                        ? 'Нет в наличии'
+                        : cart.some((item) => item.id === book.id && item.quantity >= Math.min(book.available_quantity, 100))
+                          ? 'В корзине максимум'
+                          : 'В корзину'}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         )}
 
-        {cartNotice && <p className="stock-notice" role="status">{cartNotice}</p>}
-
-        {cart.length > 0 && (
-          <section className="checkout">
+        {page === 'cart' && (
+          <section className="checkout cart-page">
             <h2>Корзина</h2>
+            {cart.length === 0 ? (
+              <p>Корзина пуста. <button type="button" className="inline-button" onClick={() => setPage('catalog')}>Перейти в каталог</button></p>
+            ) : (
+              <>
+                {cartNotice && <p className="stock-notice" role="status">{cartNotice}</p>}
             <ul className="cart-list">
               {cart.map((item) => (
                 <li className="cart-item" key={item.id}>
@@ -298,12 +355,42 @@ function App() {
                 {orderBusy ? 'Проверяем наличие товаров…' : 'Оформить заказ'}
               </button>
             </form>
+              </>
+            )}
           </section>
         )}
 
-        {createdOrder && (
+        {page === 'orders' && (
+          <section className="orders-page">
+            <h2>Мои заказы</h2>
+            {createdOrder && <p className="order-success">Заказ {createdOrder.id} создан. Статус: {orderStatusLabels[createdOrder.status] || createdOrder.status}.</p>}
+            {ordersLoading && <p>Загружаем заказы…</p>}
+            {ordersError && <p className="error">{ordersError}</p>}
+            {!ordersLoading && !ordersError && orders.length === 0 && <p>В этой гостевой сессии пока нет заказов.</p>}
+            {!ordersLoading && !ordersError && orders.map((order) => (
+              <article className="order-card" key={order.id}>
+                <div className="order-heading">
+                  <strong>Заказ {order.id}</strong>
+                  <span className="order-status">{orderStatusLabels[order.status] || order.status}</span>
+                </div>
+                <p className="order-date">Создан: {new Date(order.created_at).toLocaleString('ru-RU')}</p>
+                <ul className="order-items">
+                  {order.items.map((item) => (
+                    <li key={item.book_id}>
+                      <span>{item.title} — {item.quantity} шт.</span>
+                      <span>{rubles.format(item.line_total_kopecks / 100)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="order-total">Итого: {rubles.format(order.total_kopecks / 100)}</p>
+              </article>
+            ))}
+          </section>
+        )}
+
+        {page !== 'orders' && createdOrder && (
           <p className="order-success">
-            Заказ {createdOrder.id} создан. Статус: {createdOrder.status}.
+            Заказ {createdOrder.id} создан. Статус: {orderStatusLabels[createdOrder.status] || createdOrder.status}.
           </p>
         )}
       </section>

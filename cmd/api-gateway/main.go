@@ -49,25 +49,32 @@ func main() {
 	catalogClient := catalogv1.NewCatalogServiceClient(conn)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/books", listBooksHandler(catalogClient))
-	mux.HandleFunc("POST /api/orders", createOrderHandler(orderServiceAddr))
+	mux.HandleFunc("GET /api/orders", orderServiceHandler(orderServiceAddr, http.MethodGet))
+	mux.HandleFunc("POST /api/orders", orderServiceHandler(orderServiceAddr, http.MethodPost))
 
 	if err := healthserver.RunWithHandler("api-gateway", mux); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func createOrderHandler(orderServiceAddr string) http.HandlerFunc {
+func orderServiceHandler(orderServiceAddr, method string) http.HandlerFunc {
 	client := &http.Client{Timeout: 10 * time.Second}
 	serviceURL := "http://" + strings.TrimRight(orderServiceAddr, "/") + "/orders"
 
 	return func(w http.ResponseWriter, r *http.Request) {
-		request, err := http.NewRequestWithContext(r.Context(), http.MethodPost, serviceURL, io.LimitReader(r.Body, 1<<20))
+		var body io.Reader
+		if method != http.MethodGet {
+			body = io.LimitReader(r.Body, 1<<20)
+		}
+		request, err := http.NewRequestWithContext(r.Context(), method, serviceURL, body)
 		if err != nil {
 			writeJSONError(w, http.StatusInternalServerError, "Не удалось подготовить запрос заказа")
 			return
 		}
 		request.Header.Set("Content-Type", r.Header.Get("Content-Type"))
 		request.Header.Set("Idempotency-Key", r.Header.Get("Idempotency-Key"))
+		request.Header.Set("Cookie", r.Header.Get("Cookie"))
+		request.Header.Set("X-Forwarded-Proto", r.Header.Get("X-Forwarded-Proto"))
 
 		response, err := client.Do(request)
 		if err != nil {
@@ -79,6 +86,9 @@ func createOrderHandler(orderServiceAddr string) http.HandlerFunc {
 
 		if contentType := response.Header.Get("Content-Type"); contentType != "" {
 			w.Header().Set("Content-Type", contentType)
+		}
+		for _, cookie := range response.Cookies() {
+			http.SetCookie(w, cookie)
 		}
 		w.WriteHeader(response.StatusCode)
 		if _, err := io.Copy(w, io.LimitReader(response.Body, 1<<20)); err != nil {

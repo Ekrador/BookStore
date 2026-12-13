@@ -25,10 +25,10 @@ func (r *PostgresRepository) Create(ctx context.Context, id, idempotencyKey stri
 
 	const insertOrder = `
 		INSERT INTO orders (
-			id, idempotency_key, status, customer_email, recipient_name,
+			id, idempotency_key, customer_session_id, status, customer_email, recipient_name,
 			recipient_phone, shipping_address, total_kopecks
 		)
-		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, $8, $9)
 		ON CONFLICT (idempotency_key) DO NOTHING
 		RETURNING id::text, status, customer_email, recipient_name,
 			recipient_phone, shipping_address, total_kopecks, created_at
@@ -36,6 +36,7 @@ func (r *PostgresRepository) Create(ctx context.Context, id, idempotencyKey stri
 	err = tx.QueryRow(ctx, insertOrder,
 		id,
 		idempotencyKey,
+		order.CustomerSessionID,
 		order.Status,
 		order.CustomerEmail,
 		order.RecipientName,
@@ -53,7 +54,7 @@ func (r *PostgresRepository) Create(ctx context.Context, id, idempotencyKey stri
 		&order.CreatedAt,
 	)
 	if err == pgx.ErrNoRows {
-		order, err = loadByIdempotencyKey(ctx, tx, idempotencyKey)
+		order, err = loadByIdempotencyKey(ctx, tx, idempotencyKey, order.CustomerSessionID)
 		if err != nil {
 			return Order{}, false, fmt.Errorf("load existing idempotent order: %w", err)
 		}
@@ -101,6 +102,51 @@ func (r *PostgresRepository) Create(ctx context.Context, id, idempotencyKey stri
 	return order, true, nil
 }
 
+// ListBySession возвращает только заказы, принадлежащие гостевой cookie-сессии.
+func (r *PostgresRepository) ListBySession(ctx context.Context, sessionID string) ([]Order, error) {
+	const query = `
+		SELECT o.id::text, o.status, o.customer_email, o.recipient_name,
+			o.recipient_phone, o.shipping_address, o.total_kopecks, o.created_at,
+			i.book_id, i.title_snapshot, i.author_snapshot,
+			i.unit_price_kopecks, i.quantity, i.line_total_kopecks
+		FROM orders o
+		JOIN order_items i ON i.order_id = o.id
+		WHERE o.customer_session_id = $1::uuid
+		ORDER BY o.created_at DESC, o.id, i.id
+	`
+	rows, err := r.pool.Query(ctx, query, sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("query orders for guest session: %w", err)
+	}
+	defer rows.Close()
+
+	orders := make([]Order, 0)
+	orderIndex := make(map[string]int)
+	for rows.Next() {
+		var order Order
+		var item Item
+		if err := rows.Scan(
+			&order.ID, &order.Status, &order.CustomerEmail, &order.RecipientName,
+			&order.RecipientPhone, &order.ShippingAddress, &order.TotalKopecks, &order.CreatedAt,
+			&item.BookID, &item.Title, &item.Author, &item.UnitPriceKopecks, &item.Quantity, &item.LineTotalKopecks,
+		); err != nil {
+			return nil, fmt.Errorf("scan customer order: %w", err)
+		}
+		index, exists := orderIndex[order.ID]
+		if !exists {
+			order.Items = make([]Item, 0, 1)
+			orders = append(orders, order)
+			index = len(orders) - 1
+			orderIndex[order.ID] = index
+		}
+		orders[index].Items = append(orders[index].Items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate customer orders: %w", err)
+	}
+	return orders, nil
+}
+
 // UpdateStatus меняет статус заказа и историю в одной транзакции.
 func (r *PostgresRepository) UpdateStatus(ctx context.Context, orderID, newStatus, reason string) error {
 	tx, err := r.pool.Begin(ctx)
@@ -141,15 +187,15 @@ func (r *PostgresRepository) UpdateStatus(ctx context.Context, orderID, newStatu
 	return nil
 }
 
-func loadByIdempotencyKey(ctx context.Context, tx pgx.Tx, key string) (Order, error) {
+func loadByIdempotencyKey(ctx context.Context, tx pgx.Tx, key, sessionID string) (Order, error) {
 	var order Order
 	const selectOrder = `
 		SELECT id::text, status, customer_email, recipient_name,
 			recipient_phone, shipping_address, total_kopecks, created_at
 		FROM orders
-		WHERE idempotency_key = $1::uuid
+		WHERE idempotency_key = $1::uuid AND customer_session_id = $2::uuid
 	`
-	if err := tx.QueryRow(ctx, selectOrder, key).Scan(
+	if err := tx.QueryRow(ctx, selectOrder, key, sessionID).Scan(
 		&order.ID,
 		&order.Status,
 		&order.CustomerEmail,

@@ -29,19 +29,21 @@ type Item struct {
 }
 
 type Order struct {
-	ID              string    `json:"id"`
-	Status          string    `json:"status"`
-	CustomerEmail   string    `json:"customer_email"`
-	RecipientName   string    `json:"recipient_name"`
-	RecipientPhone  string    `json:"recipient_phone"`
-	ShippingAddress string    `json:"shipping_address"`
-	TotalKopecks    int64     `json:"total_kopecks"`
-	CreatedAt       time.Time `json:"created_at"`
-	Items           []Item    `json:"items"`
+	ID                string    `json:"id"`
+	CustomerSessionID string    `json:"-"`
+	Status            string    `json:"status"`
+	CustomerEmail     string    `json:"customer_email"`
+	RecipientName     string    `json:"recipient_name"`
+	RecipientPhone    string    `json:"recipient_phone"`
+	ShippingAddress   string    `json:"shipping_address"`
+	TotalKopecks      int64     `json:"total_kopecks"`
+	CreatedAt         time.Time `json:"created_at"`
+	Items             []Item    `json:"items"`
 }
 
 type Repository interface {
 	Create(ctx context.Context, id, idempotencyKey string, order Order) (Order, bool, error)
+	ListBySession(ctx context.Context, sessionID string) ([]Order, error)
 	UpdateStatus(ctx context.Context, orderID, newStatus, reason string) error
 }
 

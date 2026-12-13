@@ -2,6 +2,8 @@ package orders
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -20,6 +22,7 @@ const (
 	maxOrderItems         = 50
 	maxQuantity           = 100
 	maxOrderAmountKopecks = int64(999999999999)
+	guestSessionCookie    = "bookstore_guest_session"
 )
 
 type HTTPHandler struct {
@@ -68,6 +71,12 @@ func (h *HTTPHandler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "В заказе должно быть от 1 до 50 позиций")
 		return
 	}
+	sessionID, err := ensureGuestSession(w, r)
+	if err != nil {
+		log.Printf("create guest session: %v", err)
+		writeError(w, http.StatusInternalServerError, "Не удалось создать сессию магазина")
+		return
+	}
 
 	requested := make(map[int64]struct{}, len(request.Items))
 	bookIDs := make([]int64, 0, len(request.Items))
@@ -103,12 +112,13 @@ func (h *HTTPHandler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 	}
 
 	order := Order{
-		Status:          PendingPayment,
-		CustomerEmail:   strings.TrimSpace(request.CustomerEmail),
-		RecipientName:   strings.TrimSpace(request.RecipientName),
-		RecipientPhone:  strings.TrimSpace(request.RecipientPhone),
-		ShippingAddress: strings.TrimSpace(request.ShippingAddress),
-		Items:           make([]Item, 0, len(request.Items)),
+		Status:            PendingPayment,
+		CustomerSessionID: sessionID,
+		CustomerEmail:     strings.TrimSpace(request.CustomerEmail),
+		RecipientName:     strings.TrimSpace(request.RecipientName),
+		RecipientPhone:    strings.TrimSpace(request.RecipientPhone),
+		ShippingAddress:   strings.TrimSpace(request.ShippingAddress),
+		Items:             make([]Item, 0, len(request.Items)),
 	}
 	availabilityIssues := make([]InventoryAvailabilityIssue, 0)
 	totalKopecks := int64(0)
@@ -201,6 +211,50 @@ func (h *HTTPHandler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (h *HTTPHandler) ListOrders(w http.ResponseWriter, r *http.Request) {
+	sessionID, err := ensureGuestSession(w, r)
+	if err != nil {
+		log.Printf("create guest session: %v", err)
+		writeError(w, http.StatusInternalServerError, "Не удалось создать сессию магазина")
+		return
+	}
+
+	orders, err := h.repository.ListBySession(r.Context(), sessionID)
+	if err != nil {
+		log.Printf("list orders for guest session: %v", err)
+		writeError(w, http.StatusInternalServerError, "Не удалось загрузить заказы")
+		return
+	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(orders); err != nil {
+		log.Printf("encode customer orders: %v", err)
+	}
+}
+
+func ensureGuestSession(w http.ResponseWriter, r *http.Request) (string, error) {
+	if cookie, err := r.Cookie(guestSessionCookie); err == nil && isUUID(cookie.Value) {
+		return strings.ToLower(cookie.Value), nil
+	}
+
+	sessionID, err := newUUID()
+	if err != nil {
+		return "", err
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     guestSessionCookie,
+		Value:    sessionID,
+		Path:     "/",
+		Expires:  time.Now().Add(180 * 24 * time.Hour),
+		MaxAge:   180 * 24 * 60 * 60,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"),
+	})
+	return sessionID, nil
+}
+
 func writeAvailabilityError(w http.ResponseWriter, message string, issues []InventoryAvailabilityIssue) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusConflict)
@@ -248,6 +302,17 @@ func isUUID(value string) bool {
 		}
 	}
 	return true
+}
+
+func newUUID() (string, error) {
+	var value [16]byte
+	if _, err := rand.Read(value[:]); err != nil {
+		return "", err
+	}
+	value[6] = (value[6] & 0x0f) | 0x40
+	value[8] = (value[8] & 0x3f) | 0x80
+	encoded := hex.EncodeToString(value[:])
+	return encoded[:8] + "-" + encoded[8:12] + "-" + encoded[12:16] + "-" + encoded[16:20] + "-" + encoded[20:], nil
 }
 
 func writeError(w http.ResponseWriter, statusCode int, message string) {
