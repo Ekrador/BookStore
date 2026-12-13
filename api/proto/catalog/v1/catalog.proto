@@ -12,9 +12,10 @@ message Book {
   int64 id = 1;
   string title = 2;
   string author = 3;
-  string price = 4;
+  int64 price_kopecks = 4;
   bool is_active = 5;
   string image_key = 6;
+  int32 available_quantity = 7;
 }
 
 // Ответ со списком активных книг.
@@ -22,8 +23,21 @@ message ListActiveBooksResponse {
   repeated Book books = 1;
 }
 
+// Запрос активных книг по переданным идентификаторам.
+message GetActiveBooksByIDsRequest {
+  repeated int64 ids = 1;
+}
+
+// Ответ содержит найденные активные книги; отсутствующие идентификаторы не возвращаются.
+message GetActiveBooksByIDsResponse {
+  repeated Book books = 1;
+}
+
 // Сервис предоставляет операции чтения каталога.
 service CatalogService {
   // Возвращает список активных книг.
   rpc ListActiveBooks(ListActiveBooksRequest) returns (ListActiveBooksResponse);
+
+  // Возвращает только активные книги с указанными идентификаторами.
+  rpc GetActiveBooksByIDs(GetActiveBooksByIDsRequest) returns (GetActiveBooksByIDsResponse);
 }

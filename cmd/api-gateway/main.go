@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	catalogv1 "bookstore/gen/go/catalog/v1"
@@ -30,6 +32,10 @@ func main() {
 	if catalogGRPCAddr == "" {
 		log.Fatal("CATALOG_GRPC_ADDR is required")
 	}
+	orderServiceAddr := os.Getenv("ORDER_SERVICE_ADDR")
+	if orderServiceAddr == "" {
+		log.Fatal("ORDER_SERVICE_ADDR is required")
+	}
 
 	conn, err := grpc.NewClient(
 		catalogGRPCAddr,
@@ -43,19 +49,52 @@ func main() {
 	catalogClient := catalogv1.NewCatalogServiceClient(conn)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/books", listBooksHandler(catalogClient))
+	mux.HandleFunc("POST /api/orders", createOrderHandler(orderServiceAddr))
 
 	if err := healthserver.RunWithHandler("api-gateway", mux); err != nil {
 		log.Fatal(err)
 	}
 }
 
+func createOrderHandler(orderServiceAddr string) http.HandlerFunc {
+	client := &http.Client{Timeout: 10 * time.Second}
+	serviceURL := "http://" + strings.TrimRight(orderServiceAddr, "/") + "/orders"
+
+	return func(w http.ResponseWriter, r *http.Request) {
+		request, err := http.NewRequestWithContext(r.Context(), http.MethodPost, serviceURL, io.LimitReader(r.Body, 1<<20))
+		if err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "Не удалось подготовить запрос заказа")
+			return
+		}
+		request.Header.Set("Content-Type", r.Header.Get("Content-Type"))
+		request.Header.Set("Idempotency-Key", r.Header.Get("Idempotency-Key"))
+
+		response, err := client.Do(request)
+		if err != nil {
+			log.Printf("forward order request: %v", err)
+			writeJSONError(w, http.StatusBadGateway, "Сервис заказов недоступен")
+			return
+		}
+		defer response.Body.Close()
+
+		if contentType := response.Header.Get("Content-Type"); contentType != "" {
+			w.Header().Set("Content-Type", contentType)
+		}
+		w.WriteHeader(response.StatusCode)
+		if _, err := io.Copy(w, io.LimitReader(response.Body, 1<<20)); err != nil {
+			log.Printf("copy order service response: %v", err)
+		}
+	}
+}
+
 type bookResponse struct {
-	ID       int64  `json:"id"`
-	Title    string `json:"title"`
-	Author   string `json:"author"`
-	Price    string `json:"price"`
-	IsActive bool   `json:"is_active"`
-	ImageURL string `json:"image_url"`
+	ID                int64  `json:"id"`
+	Title             string `json:"title"`
+	Author            string `json:"author"`
+	PriceKopecks      int64  `json:"price_kopecks"`
+	IsActive          bool   `json:"is_active"`
+	ImageURL          string `json:"image_url"`
+	AvailableQuantity int32  `json:"available_quantity"`
 }
 
 func listBooksHandler(client catalogv1.CatalogServiceClient) http.HandlerFunc {
@@ -77,12 +116,13 @@ func listBooksHandler(client catalogv1.CatalogServiceClient) http.HandlerFunc {
 		books := make([]bookResponse, 0, len(response.GetBooks()))
 		for _, book := range response.GetBooks() {
 			books = append(books, bookResponse{
-				ID:       book.GetId(),
-				Title:    book.GetTitle(),
-				Author:   book.GetAuthor(),
-				Price:    book.GetPrice(),
-				IsActive: book.GetIsActive(),
-				ImageURL: bookImageURL(book.GetImageKey()),
+				ID:                book.GetId(),
+				Title:             book.GetTitle(),
+				Author:            book.GetAuthor(),
+				PriceKopecks:      book.GetPriceKopecks(),
+				IsActive:          book.GetIsActive(),
+				ImageURL:          bookImageURL(book.GetImageKey()),
+				AvailableQuantity: book.GetAvailableQuantity(),
 			})
 		}
 

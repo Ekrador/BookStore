@@ -60,15 +60,16 @@ func (*ListActiveBooksRequest) Descriptor() ([]byte, []int) {
 
 // Книга, возвращаемая сервисом каталога.
 type Book struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	Title         string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
-	Author        string                 `protobuf:"bytes,3,opt,name=author,proto3" json:"author,omitempty"`
-	Price         string                 `protobuf:"bytes,4,opt,name=price,proto3" json:"price,omitempty"`
-	IsActive      bool                   `protobuf:"varint,5,opt,name=is_active,json=isActive,proto3" json:"is_active,omitempty"`
-	ImageKey      string                 `protobuf:"bytes,6,opt,name=image_key,json=imageKey,proto3" json:"image_key,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Id                int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Title             string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	Author            string                 `protobuf:"bytes,3,opt,name=author,proto3" json:"author,omitempty"`
+	PriceKopecks      int64                  `protobuf:"varint,4,opt,name=price_kopecks,json=priceKopecks,proto3" json:"price_kopecks,omitempty"`
+	IsActive          bool                   `protobuf:"varint,5,opt,name=is_active,json=isActive,proto3" json:"is_active,omitempty"`
+	ImageKey          string                 `protobuf:"bytes,6,opt,name=image_key,json=imageKey,proto3" json:"image_key,omitempty"`
+	AvailableQuantity int32                  `protobuf:"varint,7,opt,name=available_quantity,json=availableQuantity,proto3" json:"available_quantity,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Book) Reset() {
@@ -122,11 +123,11 @@ func (x *Book) GetAuthor() string {
 	return ""
 }
 
-func (x *Book) GetPrice() string {
+func (x *Book) GetPriceKopecks() int64 {
 	if x != nil {
-		return x.Price
+		return x.PriceKopecks
 	}
-	return ""
+	return 0
 }
 
 func (x *Book) GetIsActive() bool {
@@ -141,6 +142,13 @@ func (x *Book) GetImageKey() string {
 		return x.ImageKey
 	}
 	return ""
+}
+
+func (x *Book) GetAvailableQuantity() int32 {
+	if x != nil {
+		return x.AvailableQuantity
+	}
+	return 0
 }
 
 // Ответ со списком активных книг.
@@ -188,23 +196,119 @@ func (x *ListActiveBooksResponse) GetBooks() []*Book {
 	return nil
 }
 
+// Запрос активных книг по переданным идентификаторам.
+type GetActiveBooksByIDsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ids           []int64                `protobuf:"varint,1,rep,packed,name=ids,proto3" json:"ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetActiveBooksByIDsRequest) Reset() {
+	*x = GetActiveBooksByIDsRequest{}
+	mi := &file_catalog_v1_catalog_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetActiveBooksByIDsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetActiveBooksByIDsRequest) ProtoMessage() {}
+
+func (x *GetActiveBooksByIDsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_catalog_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetActiveBooksByIDsRequest.ProtoReflect.Descriptor instead.
+func (*GetActiveBooksByIDsRequest) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GetActiveBooksByIDsRequest) GetIds() []int64 {
+	if x != nil {
+		return x.Ids
+	}
+	return nil
+}
+
+// Ответ содержит найденные активные книги; отсутствующие идентификаторы не возвращаются.
+type GetActiveBooksByIDsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Books         []*Book                `protobuf:"bytes,1,rep,name=books,proto3" json:"books,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetActiveBooksByIDsResponse) Reset() {
+	*x = GetActiveBooksByIDsResponse{}
+	mi := &file_catalog_v1_catalog_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetActiveBooksByIDsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetActiveBooksByIDsResponse) ProtoMessage() {}
+
+func (x *GetActiveBooksByIDsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_catalog_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetActiveBooksByIDsResponse.ProtoReflect.Descriptor instead.
+func (*GetActiveBooksByIDsResponse) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *GetActiveBooksByIDsResponse) GetBooks() []*Book {
+	if x != nil {
+		return x.Books
+	}
+	return nil
+}
+
 var File_catalog_v1_catalog_proto protoreflect.FileDescriptor
 
 const file_catalog_v1_catalog_proto_rawDesc = "" +
 	"\n" +
 	"\x18catalog/v1/catalog.proto\x12\x14bookstore.catalog.v1\"\x18\n" +
-	"\x16ListActiveBooksRequest\"\x94\x01\n" +
+	"\x16ListActiveBooksRequest\"\xd2\x01\n" +
 	"\x04Book\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x16\n" +
-	"\x06author\x18\x03 \x01(\tR\x06author\x12\x14\n" +
-	"\x05price\x18\x04 \x01(\tR\x05price\x12\x1b\n" +
+	"\x06author\x18\x03 \x01(\tR\x06author\x12#\n" +
+	"\rprice_kopecks\x18\x04 \x01(\x03R\fpriceKopecks\x12\x1b\n" +
 	"\tis_active\x18\x05 \x01(\bR\bisActive\x12\x1b\n" +
-	"\timage_key\x18\x06 \x01(\tR\bimageKey\"K\n" +
+	"\timage_key\x18\x06 \x01(\tR\bimageKey\x12-\n" +
+	"\x12available_quantity\x18\a \x01(\x05R\x11availableQuantity\"K\n" +
 	"\x17ListActiveBooksResponse\x120\n" +
-	"\x05books\x18\x01 \x03(\v2\x1a.bookstore.catalog.v1.BookR\x05books2\x80\x01\n" +
+	"\x05books\x18\x01 \x03(\v2\x1a.bookstore.catalog.v1.BookR\x05books\".\n" +
+	"\x1aGetActiveBooksByIDsRequest\x12\x10\n" +
+	"\x03ids\x18\x01 \x03(\x03R\x03ids\"O\n" +
+	"\x1bGetActiveBooksByIDsResponse\x120\n" +
+	"\x05books\x18\x01 \x03(\v2\x1a.bookstore.catalog.v1.BookR\x05books2\xfc\x01\n" +
 	"\x0eCatalogService\x12n\n" +
-	"\x0fListActiveBooks\x12,.bookstore.catalog.v1.ListActiveBooksRequest\x1a-.bookstore.catalog.v1.ListActiveBooksResponseB'Z%bookstore/gen/go/catalog/v1;catalogv1b\x06proto3"
+	"\x0fListActiveBooks\x12,.bookstore.catalog.v1.ListActiveBooksRequest\x1a-.bookstore.catalog.v1.ListActiveBooksResponse\x12z\n" +
+	"\x13GetActiveBooksByIDs\x120.bookstore.catalog.v1.GetActiveBooksByIDsRequest\x1a1.bookstore.catalog.v1.GetActiveBooksByIDsResponseB'Z%bookstore/gen/go/catalog/v1;catalogv1b\x06proto3"
 
 var (
 	file_catalog_v1_catalog_proto_rawDescOnce sync.Once
@@ -218,21 +322,26 @@ func file_catalog_v1_catalog_proto_rawDescGZIP() []byte {
 	return file_catalog_v1_catalog_proto_rawDescData
 }
 
-var file_catalog_v1_catalog_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_catalog_v1_catalog_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_catalog_v1_catalog_proto_goTypes = []any{
-	(*ListActiveBooksRequest)(nil),  // 0: bookstore.catalog.v1.ListActiveBooksRequest
-	(*Book)(nil),                    // 1: bookstore.catalog.v1.Book
-	(*ListActiveBooksResponse)(nil), // 2: bookstore.catalog.v1.ListActiveBooksResponse
+	(*ListActiveBooksRequest)(nil),      // 0: bookstore.catalog.v1.ListActiveBooksRequest
+	(*Book)(nil),                        // 1: bookstore.catalog.v1.Book
+	(*ListActiveBooksResponse)(nil),     // 2: bookstore.catalog.v1.ListActiveBooksResponse
+	(*GetActiveBooksByIDsRequest)(nil),  // 3: bookstore.catalog.v1.GetActiveBooksByIDsRequest
+	(*GetActiveBooksByIDsResponse)(nil), // 4: bookstore.catalog.v1.GetActiveBooksByIDsResponse
 }
 var file_catalog_v1_catalog_proto_depIdxs = []int32{
 	1, // 0: bookstore.catalog.v1.ListActiveBooksResponse.books:type_name -> bookstore.catalog.v1.Book
-	0, // 1: bookstore.catalog.v1.CatalogService.ListActiveBooks:input_type -> bookstore.catalog.v1.ListActiveBooksRequest
-	2, // 2: bookstore.catalog.v1.CatalogService.ListActiveBooks:output_type -> bookstore.catalog.v1.ListActiveBooksResponse
-	2, // [2:3] is the sub-list for method output_type
-	1, // [1:2] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	1, // 1: bookstore.catalog.v1.GetActiveBooksByIDsResponse.books:type_name -> bookstore.catalog.v1.Book
+	0, // 2: bookstore.catalog.v1.CatalogService.ListActiveBooks:input_type -> bookstore.catalog.v1.ListActiveBooksRequest
+	3, // 3: bookstore.catalog.v1.CatalogService.GetActiveBooksByIDs:input_type -> bookstore.catalog.v1.GetActiveBooksByIDsRequest
+	2, // 4: bookstore.catalog.v1.CatalogService.ListActiveBooks:output_type -> bookstore.catalog.v1.ListActiveBooksResponse
+	4, // 5: bookstore.catalog.v1.CatalogService.GetActiveBooksByIDs:output_type -> bookstore.catalog.v1.GetActiveBooksByIDsResponse
+	4, // [4:6] is the sub-list for method output_type
+	2, // [2:4] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_catalog_v1_catalog_proto_init() }
@@ -246,7 +355,7 @@ func file_catalog_v1_catalog_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_catalog_v1_catalog_proto_rawDesc), len(file_catalog_v1_catalog_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

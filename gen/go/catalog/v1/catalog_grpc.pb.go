@@ -19,7 +19,8 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	CatalogService_ListActiveBooks_FullMethodName = "/bookstore.catalog.v1.CatalogService/ListActiveBooks"
+	CatalogService_ListActiveBooks_FullMethodName     = "/bookstore.catalog.v1.CatalogService/ListActiveBooks"
+	CatalogService_GetActiveBooksByIDs_FullMethodName = "/bookstore.catalog.v1.CatalogService/GetActiveBooksByIDs"
 )
 
 // CatalogServiceClient is the client API for CatalogService service.
@@ -30,6 +31,8 @@ const (
 type CatalogServiceClient interface {
 	// Возвращает список активных книг.
 	ListActiveBooks(ctx context.Context, in *ListActiveBooksRequest, opts ...grpc.CallOption) (*ListActiveBooksResponse, error)
+	// Возвращает только активные книги с указанными идентификаторами.
+	GetActiveBooksByIDs(ctx context.Context, in *GetActiveBooksByIDsRequest, opts ...grpc.CallOption) (*GetActiveBooksByIDsResponse, error)
 }
 
 type catalogServiceClient struct {
@@ -50,6 +53,16 @@ func (c *catalogServiceClient) ListActiveBooks(ctx context.Context, in *ListActi
 	return out, nil
 }
 
+func (c *catalogServiceClient) GetActiveBooksByIDs(ctx context.Context, in *GetActiveBooksByIDsRequest, opts ...grpc.CallOption) (*GetActiveBooksByIDsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetActiveBooksByIDsResponse)
+	err := c.cc.Invoke(ctx, CatalogService_GetActiveBooksByIDs_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CatalogServiceServer is the server API for CatalogService service.
 // All implementations must embed UnimplementedCatalogServiceServer
 // for forward compatibility.
@@ -58,6 +71,8 @@ func (c *catalogServiceClient) ListActiveBooks(ctx context.Context, in *ListActi
 type CatalogServiceServer interface {
 	// Возвращает список активных книг.
 	ListActiveBooks(context.Context, *ListActiveBooksRequest) (*ListActiveBooksResponse, error)
+	// Возвращает только активные книги с указанными идентификаторами.
+	GetActiveBooksByIDs(context.Context, *GetActiveBooksByIDsRequest) (*GetActiveBooksByIDsResponse, error)
 	mustEmbedUnimplementedCatalogServiceServer()
 }
 
@@ -70,6 +85,9 @@ type UnimplementedCatalogServiceServer struct{}
 
 func (UnimplementedCatalogServiceServer) ListActiveBooks(context.Context, *ListActiveBooksRequest) (*ListActiveBooksResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListActiveBooks not implemented")
+}
+func (UnimplementedCatalogServiceServer) GetActiveBooksByIDs(context.Context, *GetActiveBooksByIDsRequest) (*GetActiveBooksByIDsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetActiveBooksByIDs not implemented")
 }
 func (UnimplementedCatalogServiceServer) mustEmbedUnimplementedCatalogServiceServer() {}
 func (UnimplementedCatalogServiceServer) testEmbeddedByValue()                        {}
@@ -110,6 +128,24 @@ func _CatalogService_ListActiveBooks_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CatalogService_GetActiveBooksByIDs_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetActiveBooksByIDsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CatalogServiceServer).GetActiveBooksByIDs(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CatalogService_GetActiveBooksByIDs_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CatalogServiceServer).GetActiveBooksByIDs(ctx, req.(*GetActiveBooksByIDsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // CatalogService_ServiceDesc is the grpc.ServiceDesc for CatalogService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -120,6 +156,10 @@ var CatalogService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListActiveBooks",
 			Handler:    _CatalogService_ListActiveBooks_Handler,
+		},
+		{
+			MethodName: "GetActiveBooksByIDs",
+			Handler:    _CatalogService_GetActiveBooksByIDs_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

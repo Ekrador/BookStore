@@ -18,7 +18,7 @@ body { margin: 0; min-width: 320px; min-height: 100vh; }
 }
 
 .card {
-  width: min(100%, 620px);
+  width: min(100%, 860px);
   padding: clamp(28px, 7vw, 64px);
   border: 1px solid #e6e0d5;
   border-radius: 20px;
@@ -47,9 +47,9 @@ h2 { margin: 32px 0 16px; font-size: 22px; }
 
 .book-list { margin: 0; padding: 0; list-style: none; }
 
-.book { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 0; border-top: 1px solid #e6e0d5; }
+.book { display: flex; align-items: center; gap: 20px; padding: 16px 0; border-top: 1px solid #e6e0d5; }
 
-.book div { display: grid; gap: 6px; }
+.book-info { display: grid; flex: 1; gap: 6px; }
 
 .book-cover, .book-cover-placeholder { width: 64px; height: 88px; flex-shrink: 0; border-radius: 4px; }
 
@@ -59,6 +59,78 @@ h2 { margin: 32px 0 16px; font-size: 22px; }
 
 .book-author, .book div span { color: #68645c; }
 
+.book-info .stock { color: #416a4b; font-size: 13px; }
+
+.book-info .stock-empty { color: #a33434; }
+
 .price { flex-shrink: 0; font-weight: 700; }
 
 .error { color: #a33434; }
+
+button {
+  flex-shrink: 0;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: #416a4b;
+  color: white;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled { opacity: .6; cursor: wait; }
+
+.checkout { margin-top: 36px; border-top: 1px solid #e6e0d5; }
+
+.cart-list { margin: 0; padding: 0; list-style: none; }
+
+.cart-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 0;
+  border-top: 1px solid #e6e0d5;
+}
+
+.cart-book { display: grid; flex: 1; gap: 6px; }
+
+.cart-book span { color: #68645c; }
+
+.quantity { display: grid; gap: 6px; color: #68645c; font-size: 13px; }
+
+.quantity input { width: 76px; }
+
+.secondary-button { background: #e6e0d5; color: #24231f; }
+
+.order-total { text-align: right; font-size: 18px; font-weight: 700; }
+
+.stock-notice { color: #8a5a20; font-size: 14px; }
+
+.checkout-form { display: grid; gap: 16px; max-width: 520px; }
+
+.checkout-form label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+
+.checkout-form input, .checkout-form textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #d6d0c5;
+  border-radius: 8px;
+  background: white;
+  color: inherit;
+  font: inherit;
+}
+
+.checkout-form textarea { resize: vertical; }
+
+.checkout-form button { justify-self: start; }
+
+.order-success { padding: 12px; border-radius: 8px; background: #e8f3e9; color: #315a3a; }
+
+@media (max-width: 640px) {
+  .page { padding: 12px; }
+  .book { flex-wrap: wrap; gap: 12px; }
+  .book-info { min-width: calc(100% - 88px); }
+  .book button { margin-left: auto; }
+  .cart-item { flex-wrap: wrap; }
+}
