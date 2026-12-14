@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 
@@ -28,7 +28,10 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [cart, setCart] = useState([]);
+  const [cartHydrated, setCartHydrated] = useState(false);
+  const [cartLoadError, setCartLoadError] = useState('');
   const [cartNotice, setCartNotice] = useState('');
+  const cartSaveQueue = useRef(Promise.resolve());
   const [checkout, setCheckout] = useState({
     customer_email: '',
     recipient_name: '',
@@ -67,6 +70,43 @@ function App() {
   }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
+
+    fetch('/api/cart', { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) {
+          const result = await response.json();
+          throw new Error(result.error || 'Не удалось восстановить корзину');
+        }
+        return response.json();
+      })
+      .then((savedCart) => {
+        setCart(savedCart);
+        setCartHydrated(true);
+        setCartLoadError('');
+      })
+      .catch((requestError) => {
+        if (requestError.name !== 'AbortError') {
+          setCartLoadError(requestError.message || 'Не удалось связаться с магазином');
+        }
+      });
+
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!cartHydrated) return undefined;
+
+    const timeoutID = setTimeout(() => {
+      persistCart(cart).catch((requestError) => {
+        setCartNotice(requestError.message || 'Не удалось сохранить корзину в Redis');
+      });
+    }, 200);
+
+    return () => clearTimeout(timeoutID);
+  }, [cart, cartHydrated]);
+
+  useEffect(() => {
     if (page !== 'orders') return undefined;
 
     const controller = new AbortController();
@@ -95,6 +135,7 @@ function App() {
   }, [page, ordersRevision]);
 
   function addToCart(book) {
+    if (!cartHydrated) return;
     const maxQuantity = Math.min(Number(book.available_quantity ?? 0), 100);
     const existing = cart.find((item) => item.id === book.id);
     if (maxQuantity < 1) {
@@ -197,6 +238,9 @@ function App() {
 
       setCreatedOrder(result);
       setCart([]);
+      persistCart([]).catch((requestError) => {
+        setCartNotice(requestError.message || 'Не удалось очистить сохранённую корзину');
+      });
       setIdempotencyKey(newIdempotencyKey());
       setOrdersRevision((revision) => revision + 1);
       setPage('orders');
@@ -205,6 +249,26 @@ function App() {
     } finally {
       setOrderBusy(false);
     }
+  }
+
+  function persistCart(items) {
+    const body = JSON.stringify({
+      items: items.map((item) => ({ book_id: item.id, quantity: item.quantity })),
+    });
+    cartSaveQueue.current = cartSaveQueue.current
+      .catch(() => {})
+      .then(async () => {
+        const response = await fetch('/api/cart', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        });
+        if (!response.ok) {
+          const result = await response.json();
+          throw new Error(result.error || 'Не удалось сохранить корзину');
+        }
+      });
+    return cartSaveQueue.current;
   }
 
   const totalKopecks = cart.reduce((sum, item) => sum + item.price_kopecks * item.quantity, 0);
@@ -222,7 +286,7 @@ function App() {
             Каталог
           </button>
           <button type="button" className={page === 'cart' ? 'nav-button active' : 'nav-button'} onClick={() => setPage('cart')}>
-            Корзина ({cart.reduce((sum, item) => sum + item.quantity, 0)})
+            Корзина ({cartHydrated ? cart.reduce((sum, item) => sum + item.quantity, 0) : '…'})
           </button>
           <button type="button" className={page === 'orders' ? 'nav-button active' : 'nav-button'} onClick={() => setPage('orders')}>
             Заказы
@@ -252,9 +316,9 @@ function App() {
                       </span>
                     </div>
                     <span className="price">{rubles.format(book.price_kopecks / 100)}</span>
-                    <button
+                <button
                       type="button"
-                      disabled={book.available_quantity < 1 || cart.some((item) => (
+                  disabled={!cartHydrated || book.available_quantity < 1 || cart.some((item) => (
                         item.id === book.id && item.quantity >= Math.min(book.available_quantity, 100)
                       ))}
                       onClick={() => addToCart(book)}
@@ -275,7 +339,11 @@ function App() {
         {page === 'cart' && (
           <section className="checkout cart-page">
             <h2>Корзина</h2>
-            {cart.length === 0 ? (
+            {cartLoadError ? (
+              <p className="error">{cartLoadError}. Обновите страницу, чтобы повторить загрузку.</p>
+            ) : !cartHydrated ? (
+              <p>Восстанавливаем корзину…</p>
+            ) : cart.length === 0 ? (
               <p>Корзина пуста. <button type="button" className="inline-button" onClick={() => setPage('catalog')}>Перейти в каталог</button></p>
             ) : (
               <>
@@ -351,7 +419,7 @@ function App() {
                 />
               </label>
               {orderError && <p className="error">{orderError}</p>}
-              <button type="submit" disabled={orderBusy}>
+              <button type="submit" disabled={orderBusy || !cartHydrated}>
                 {orderBusy ? 'Проверяем наличие товаров…' : 'Оформить заказ'}
               </button>
             </form>

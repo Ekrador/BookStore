@@ -49,17 +49,20 @@ func main() {
 	catalogClient := catalogv1.NewCatalogServiceClient(conn)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/books", listBooksHandler(catalogClient))
-	mux.HandleFunc("GET /api/orders", orderServiceHandler(orderServiceAddr, http.MethodGet))
-	mux.HandleFunc("POST /api/orders", orderServiceHandler(orderServiceAddr, http.MethodPost))
+	mux.HandleFunc("GET /api/orders", orderServiceHandler(orderServiceAddr, http.MethodGet, "/orders"))
+	mux.HandleFunc("POST /api/orders", orderServiceHandler(orderServiceAddr, http.MethodPost, "/orders"))
+	mux.HandleFunc("GET /api/cart", orderServiceHandler(orderServiceAddr, http.MethodGet, "/cart"))
+	mux.HandleFunc("PUT /api/cart", orderServiceHandler(orderServiceAddr, http.MethodPut, "/cart"))
+	mux.HandleFunc("DELETE /api/cart", orderServiceHandler(orderServiceAddr, http.MethodDelete, "/cart"))
 
 	if err := healthserver.RunWithHandler("api-gateway", mux); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func orderServiceHandler(orderServiceAddr, method string) http.HandlerFunc {
+func orderServiceHandler(orderServiceAddr, method, path string) http.HandlerFunc {
 	client := &http.Client{Timeout: 10 * time.Second}
-	serviceURL := "http://" + strings.TrimRight(orderServiceAddr, "/") + "/orders"
+	serviceURL := "http://" + strings.TrimRight(orderServiceAddr, "/") + path
 
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body io.Reader

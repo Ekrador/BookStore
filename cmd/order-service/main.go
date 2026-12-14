@@ -12,6 +12,7 @@ import (
 	"bookstore/internal/orders"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
@@ -32,6 +33,10 @@ func main() {
 	if catalogGRPCAddr == "" {
 		log.Fatal("CATALOG_GRPC_ADDR is required")
 	}
+	redisAddr := os.Getenv("REDIS_ADDR")
+	if redisAddr == "" {
+		log.Fatal("REDIS_ADDR is required")
+	}
 
 	startupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -45,6 +50,12 @@ func main() {
 		log.Fatalf("connect to orders_db: %v", err)
 	}
 
+	redisClient := redis.NewClient(&redis.Options{Addr: redisAddr})
+	defer redisClient.Close()
+	if err := redisClient.Ping(startupCtx).Err(); err != nil {
+		log.Fatalf("connect to Redis: %v", err)
+	}
+
 	catalogConn, err := grpc.NewClient(
 		catalogGRPCAddr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
@@ -56,10 +67,14 @@ func main() {
 
 	repository := orders.NewPostgresRepository(pool)
 	bookReader := catalogBookReader{client: catalogv1.NewCatalogServiceClient(catalogConn)}
-	handler := orders.NewHTTPHandler(repository, bookReader)
+	cartStore := orders.NewRedisCartStore(redisClient, 30*24*time.Hour)
+	handler := orders.NewHTTPHandler(repository, bookReader, cartStore)
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /orders", handler.CreateOrder)
 	mux.HandleFunc("GET /orders", handler.ListOrders)
+	mux.HandleFunc("GET /cart", handler.GetCart)
+	mux.HandleFunc("PUT /cart", handler.PutCart)
+	mux.HandleFunc("DELETE /cart", handler.ClearCart)
 
 	if err := healthserver.RunWithHandler("order-service", mux); err != nil {
 		log.Fatal(err)

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -28,10 +29,11 @@ const (
 type HTTPHandler struct {
 	repository Repository
 	catalog    Catalog
+	cartStore  CartStore
 }
 
-func NewHTTPHandler(repository Repository, catalog Catalog) *HTTPHandler {
-	return &HTTPHandler{repository: repository, catalog: catalog}
+func NewHTTPHandler(repository Repository, catalog Catalog, cartStore CartStore) *HTTPHandler {
+	return &HTTPHandler{repository: repository, catalog: catalog, cartStore: cartStore}
 }
 
 type createOrderRequest struct {
@@ -231,6 +233,138 @@ func (h *HTTPHandler) ListOrders(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewEncoder(w).Encode(orders); err != nil {
 		log.Printf("encode customer orders: %v", err)
 	}
+}
+
+type cartItemResponse struct {
+	ID                int64  `json:"id"`
+	Title             string `json:"title"`
+	Author            string `json:"author"`
+	PriceKopecks      int64  `json:"price_kopecks"`
+	AvailableQuantity int32  `json:"available_quantity"`
+	Quantity          int    `json:"quantity"`
+}
+
+type putCartRequest struct {
+	Items []CartLine `json:"items"`
+}
+
+func (h *HTTPHandler) GetCart(w http.ResponseWriter, r *http.Request) {
+	sessionID, err := ensureGuestSession(w, r)
+	if err != nil {
+		log.Printf("create guest session: %v", err)
+		writeError(w, http.StatusInternalServerError, "Не удалось создать сессию магазина")
+		return
+	}
+
+	lines, err := h.cartStore.Get(r.Context(), sessionID)
+	if err != nil {
+		log.Printf("read cart for guest session: %v", err)
+		writeError(w, http.StatusServiceUnavailable, "Не удалось загрузить корзину")
+		return
+	}
+	response := make([]cartItemResponse, 0, len(lines))
+	if len(lines) > 0 {
+		bookIDs := make([]int64, 0, len(lines))
+		for _, line := range lines {
+			bookIDs = append(bookIDs, line.BookID)
+		}
+		catalogCtx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		books, err := h.catalog.GetActiveBooksByIDs(catalogCtx, bookIDs)
+		cancel()
+		if err != nil {
+			if status.Code(err) == codes.DeadlineExceeded {
+				writeError(w, http.StatusGatewayTimeout, "Каталог не ответил вовремя")
+				return
+			}
+			log.Printf("read books for guest cart: %v", err)
+			writeError(w, http.StatusBadGateway, "Не удалось загрузить книги из корзины")
+			return
+		}
+
+		bookByID := make(map[int64]Book, len(books))
+		for _, book := range books {
+			bookByID[book.ID] = book
+		}
+		for _, line := range lines {
+			book, exists := bookByID[line.BookID]
+			if !exists {
+				response = append(response, cartItemResponse{
+					ID: line.BookID, Title: fmt.Sprintf("Книга недоступна (ID %d)", line.BookID),
+					AvailableQuantity: 0, Quantity: line.Quantity,
+				})
+				continue
+			}
+			response = append(response, cartItemResponse{
+				ID: book.ID, Title: book.Title, Author: book.Author,
+				PriceKopecks: book.PriceKopecks, AvailableQuantity: book.AvailableQuantity,
+				Quantity: line.Quantity,
+			})
+		}
+	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(response); err != nil {
+		log.Printf("encode guest cart: %v", err)
+	}
+}
+
+func (h *HTTPHandler) PutCart(w http.ResponseWriter, r *http.Request) {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBytes))
+	decoder.DisallowUnknownFields()
+	var request putCartRequest
+	if err := decoder.Decode(&request); err != nil {
+		writeError(w, http.StatusBadRequest, "Некорректное тело корзины")
+		return
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "В запросе должен быть один JSON-объект")
+		return
+	}
+	if len(request.Items) > maxOrderItems {
+		writeError(w, http.StatusBadRequest, "В корзине может быть не более 50 разных книг")
+		return
+	}
+	seen := make(map[int64]struct{}, len(request.Items))
+	for _, item := range request.Items {
+		if item.BookID <= 0 || item.Quantity < 1 || item.Quantity > maxQuantity {
+			writeError(w, http.StatusBadRequest, "Для каждой книги укажите положительный ID и количество от 1 до 100")
+			return
+		}
+		if _, exists := seen[item.BookID]; exists {
+			writeError(w, http.StatusBadRequest, "Одна книга не должна повторяться в корзине")
+			return
+		}
+		seen[item.BookID] = struct{}{}
+	}
+
+	sessionID, err := ensureGuestSession(w, r)
+	if err != nil {
+		log.Printf("create guest session: %v", err)
+		writeError(w, http.StatusInternalServerError, "Не удалось создать сессию магазина")
+		return
+	}
+	if err := h.cartStore.Put(r.Context(), sessionID, request.Items); err != nil {
+		log.Printf("save cart for guest session: %v", err)
+		writeError(w, http.StatusServiceUnavailable, "Не удалось сохранить корзину")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *HTTPHandler) ClearCart(w http.ResponseWriter, r *http.Request) {
+	sessionID, err := ensureGuestSession(w, r)
+	if err != nil {
+		log.Printf("create guest session: %v", err)
+		writeError(w, http.StatusInternalServerError, "Не удалось создать сессию магазина")
+		return
+	}
+	if err := h.cartStore.Put(r.Context(), sessionID, nil); err != nil {
+		log.Printf("clear cart for guest session: %v", err)
+		writeError(w, http.StatusServiceUnavailable, "Не удалось очистить корзину")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func ensureGuestSession(w http.ResponseWriter, r *http.Request) (string, error) {

@@ -63,6 +63,16 @@ type InventoryAvailabilityIssue struct {
 	Reason            string `json:"reason"`
 }
 
+type CartLine struct {
+	BookID   int64 `json:"book_id"`
+	Quantity int   `json:"quantity"`
+}
+
+type CartStore interface {
+	Get(ctx context.Context, sessionID string) ([]CartLine, error)
+	Put(ctx context.Context, sessionID string, items []CartLine) error
+}
+
 type Catalog interface {
 	BookReader
 	ReserveInventory(ctx context.Context, orderID string, items []ReservationItem) (bool, []InventoryAvailabilityIssue, error)
