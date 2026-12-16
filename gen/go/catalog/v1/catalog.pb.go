@@ -514,6 +514,96 @@ func (x *InventoryAvailabilityIssue) GetReason() string {
 	return ""
 }
 
+// Запрос списания уже зарезервированных остатков после успешной оплаты.
+type ConsumeReservationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrderId       string                 `protobuf:"bytes,1,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConsumeReservationRequest) Reset() {
+	*x = ConsumeReservationRequest{}
+	mi := &file_catalog_v1_catalog_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConsumeReservationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConsumeReservationRequest) ProtoMessage() {}
+
+func (x *ConsumeReservationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_catalog_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConsumeReservationRequest.ProtoReflect.Descriptor instead.
+func (*ConsumeReservationRequest) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ConsumeReservationRequest) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+// Ответ подтверждает, что резерв списан со склада.
+type ConsumeReservationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Consumed      bool                   `protobuf:"varint,1,opt,name=consumed,proto3" json:"consumed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConsumeReservationResponse) Reset() {
+	*x = ConsumeReservationResponse{}
+	mi := &file_catalog_v1_catalog_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConsumeReservationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConsumeReservationResponse) ProtoMessage() {}
+
+func (x *ConsumeReservationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_catalog_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConsumeReservationResponse.ProtoReflect.Descriptor instead.
+func (*ConsumeReservationResponse) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ConsumeReservationResponse) GetConsumed() bool {
+	if x != nil {
+		return x.Consumed
+	}
+	return false
+}
+
 var File_catalog_v1_catalog_proto protoreflect.FileDescriptor
 
 const file_catalog_v1_catalog_proto_rawDesc = "" +
@@ -547,11 +637,16 @@ const file_catalog_v1_catalog_proto_rawDesc = "" +
 	"\abook_id\x18\x01 \x01(\x03R\x06bookId\x12-\n" +
 	"\x12requested_quantity\x18\x02 \x01(\x05R\x11requestedQuantity\x12-\n" +
 	"\x12available_quantity\x18\x03 \x01(\x05R\x11availableQuantity\x12\x16\n" +
-	"\x06reason\x18\x04 \x01(\tR\x06reason2\xef\x02\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\"6\n" +
+	"\x19ConsumeReservationRequest\x12\x19\n" +
+	"\border_id\x18\x01 \x01(\tR\aorderId\"8\n" +
+	"\x1aConsumeReservationResponse\x12\x1a\n" +
+	"\bconsumed\x18\x01 \x01(\bR\bconsumed2\xe8\x03\n" +
 	"\x0eCatalogService\x12n\n" +
 	"\x0fListActiveBooks\x12,.bookstore.catalog.v1.ListActiveBooksRequest\x1a-.bookstore.catalog.v1.ListActiveBooksResponse\x12z\n" +
 	"\x13GetActiveBooksByIDs\x120.bookstore.catalog.v1.GetActiveBooksByIDsRequest\x1a1.bookstore.catalog.v1.GetActiveBooksByIDsResponse\x12q\n" +
-	"\x10ReserveInventory\x12-.bookstore.catalog.v1.ReserveInventoryRequest\x1a..bookstore.catalog.v1.ReserveInventoryResponseB'Z%bookstore/gen/go/catalog/v1;catalogv1b\x06proto3"
+	"\x10ReserveInventory\x12-.bookstore.catalog.v1.ReserveInventoryRequest\x1a..bookstore.catalog.v1.ReserveInventoryResponse\x12w\n" +
+	"\x12ConsumeReservation\x12/.bookstore.catalog.v1.ConsumeReservationRequest\x1a0.bookstore.catalog.v1.ConsumeReservationResponseB'Z%bookstore/gen/go/catalog/v1;catalogv1b\x06proto3"
 
 var (
 	file_catalog_v1_catalog_proto_rawDescOnce sync.Once
@@ -565,7 +660,7 @@ func file_catalog_v1_catalog_proto_rawDescGZIP() []byte {
 	return file_catalog_v1_catalog_proto_rawDescData
 }
 
-var file_catalog_v1_catalog_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_catalog_v1_catalog_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_catalog_v1_catalog_proto_goTypes = []any{
 	(*ListActiveBooksRequest)(nil),      // 0: bookstore.catalog.v1.ListActiveBooksRequest
 	(*Book)(nil),                        // 1: bookstore.catalog.v1.Book
@@ -576,23 +671,27 @@ var file_catalog_v1_catalog_proto_goTypes = []any{
 	(*ReserveInventoryRequest)(nil),     // 6: bookstore.catalog.v1.ReserveInventoryRequest
 	(*ReserveInventoryResponse)(nil),    // 7: bookstore.catalog.v1.ReserveInventoryResponse
 	(*InventoryAvailabilityIssue)(nil),  // 8: bookstore.catalog.v1.InventoryAvailabilityIssue
+	(*ConsumeReservationRequest)(nil),   // 9: bookstore.catalog.v1.ConsumeReservationRequest
+	(*ConsumeReservationResponse)(nil),  // 10: bookstore.catalog.v1.ConsumeReservationResponse
 }
 var file_catalog_v1_catalog_proto_depIdxs = []int32{
-	1, // 0: bookstore.catalog.v1.ListActiveBooksResponse.books:type_name -> bookstore.catalog.v1.Book
-	1, // 1: bookstore.catalog.v1.GetActiveBooksByIDsResponse.books:type_name -> bookstore.catalog.v1.Book
-	5, // 2: bookstore.catalog.v1.ReserveInventoryRequest.items:type_name -> bookstore.catalog.v1.ReserveInventoryItem
-	8, // 3: bookstore.catalog.v1.ReserveInventoryResponse.issues:type_name -> bookstore.catalog.v1.InventoryAvailabilityIssue
-	0, // 4: bookstore.catalog.v1.CatalogService.ListActiveBooks:input_type -> bookstore.catalog.v1.ListActiveBooksRequest
-	3, // 5: bookstore.catalog.v1.CatalogService.GetActiveBooksByIDs:input_type -> bookstore.catalog.v1.GetActiveBooksByIDsRequest
-	6, // 6: bookstore.catalog.v1.CatalogService.ReserveInventory:input_type -> bookstore.catalog.v1.ReserveInventoryRequest
-	2, // 7: bookstore.catalog.v1.CatalogService.ListActiveBooks:output_type -> bookstore.catalog.v1.ListActiveBooksResponse
-	4, // 8: bookstore.catalog.v1.CatalogService.GetActiveBooksByIDs:output_type -> bookstore.catalog.v1.GetActiveBooksByIDsResponse
-	7, // 9: bookstore.catalog.v1.CatalogService.ReserveInventory:output_type -> bookstore.catalog.v1.ReserveInventoryResponse
-	7, // [7:10] is the sub-list for method output_type
-	4, // [4:7] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	1,  // 0: bookstore.catalog.v1.ListActiveBooksResponse.books:type_name -> bookstore.catalog.v1.Book
+	1,  // 1: bookstore.catalog.v1.GetActiveBooksByIDsResponse.books:type_name -> bookstore.catalog.v1.Book
+	5,  // 2: bookstore.catalog.v1.ReserveInventoryRequest.items:type_name -> bookstore.catalog.v1.ReserveInventoryItem
+	8,  // 3: bookstore.catalog.v1.ReserveInventoryResponse.issues:type_name -> bookstore.catalog.v1.InventoryAvailabilityIssue
+	0,  // 4: bookstore.catalog.v1.CatalogService.ListActiveBooks:input_type -> bookstore.catalog.v1.ListActiveBooksRequest
+	3,  // 5: bookstore.catalog.v1.CatalogService.GetActiveBooksByIDs:input_type -> bookstore.catalog.v1.GetActiveBooksByIDsRequest
+	6,  // 6: bookstore.catalog.v1.CatalogService.ReserveInventory:input_type -> bookstore.catalog.v1.ReserveInventoryRequest
+	9,  // 7: bookstore.catalog.v1.CatalogService.ConsumeReservation:input_type -> bookstore.catalog.v1.ConsumeReservationRequest
+	2,  // 8: bookstore.catalog.v1.CatalogService.ListActiveBooks:output_type -> bookstore.catalog.v1.ListActiveBooksResponse
+	4,  // 9: bookstore.catalog.v1.CatalogService.GetActiveBooksByIDs:output_type -> bookstore.catalog.v1.GetActiveBooksByIDsResponse
+	7,  // 10: bookstore.catalog.v1.CatalogService.ReserveInventory:output_type -> bookstore.catalog.v1.ReserveInventoryResponse
+	10, // 11: bookstore.catalog.v1.CatalogService.ConsumeReservation:output_type -> bookstore.catalog.v1.ConsumeReservationResponse
+	8,  // [8:12] is the sub-list for method output_type
+	4,  // [4:8] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_catalog_v1_catalog_proto_init() }
@@ -606,7 +705,7 @@ func file_catalog_v1_catalog_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_catalog_v1_catalog_proto_rawDesc), len(file_catalog_v1_catalog_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

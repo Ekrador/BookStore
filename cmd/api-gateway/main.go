@@ -51,6 +51,10 @@ func main() {
 	mux.HandleFunc("GET /api/books", listBooksHandler(catalogClient))
 	mux.HandleFunc("GET /api/orders", orderServiceHandler(orderServiceAddr, http.MethodGet, "/orders"))
 	mux.HandleFunc("POST /api/orders", orderServiceHandler(orderServiceAddr, http.MethodPost, "/orders"))
+	mux.HandleFunc("POST /api/orders/{orderID}/pay", func(w http.ResponseWriter, r *http.Request) {
+		path := "/orders/" + url.PathEscape(r.PathValue("orderID")) + "/pay"
+		orderServiceHandler(orderServiceAddr, http.MethodPost, path)(w, r)
+	})
 	mux.HandleFunc("GET /api/cart", orderServiceHandler(orderServiceAddr, http.MethodGet, "/cart"))
 	mux.HandleFunc("PUT /api/cart", orderServiceHandler(orderServiceAddr, http.MethodPut, "/cart"))
 	mux.HandleFunc("DELETE /api/cart", orderServiceHandler(orderServiceAddr, http.MethodDelete, "/cart"))

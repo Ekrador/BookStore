@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"uuid"
 
 	catalogv1 "bookstore/gen/go/catalog/v1"
 
@@ -18,6 +19,7 @@ type BookReader interface {
 
 type InventoryReserver interface {
 	ReserveInventory(ctx context.Context, orderID string, items []ReservationItem) (bool, []InventoryAvailabilityIssue, error)
+	ConsumeReservation(ctx context.Context, orderID string) error
 }
 
 type Repository interface {
@@ -74,6 +76,24 @@ func (s *GRPCServer) ReserveInventory(ctx context.Context, request *catalogv1.Re
 		})
 	}
 	return response, nil
+}
+
+func (s *GRPCServer) ConsumeReservation(ctx context.Context, request *catalogv1.ConsumeReservationRequest) (*catalogv1.ConsumeReservationResponse, error) {
+	orderID := strings.TrimSpace(request.GetOrderId())
+	if !isUUID(orderID) {
+		return nil, status.Error(codes.InvalidArgument, "идентификатор заказа должен быть UUID")
+	}
+	if err := s.books.ConsumeReservation(ctx, orderID); err != nil {
+		switch {
+		case errors.Is(err, ErrReservationNotFound):
+			return nil, status.Error(codes.NotFound, "резерв заказа не найден")
+		case errors.Is(err, ErrReservationConflict):
+			return nil, status.Error(codes.FailedPrecondition, "резерв заказа уже освобождён или имеет некорректное состояние")
+		default:
+			return nil, status.Errorf(codes.Internal, "списать зарезервированные остатки: %v", err)
+		}
+	}
+	return &catalogv1.ConsumeReservationResponse{Consumed: true}, nil
 }
 
 func (s *GRPCServer) ListActiveBooks(ctx context.Context, _ *catalogv1.ListActiveBooksRequest) (*catalogv1.ListActiveBooksResponse, error) {
@@ -135,22 +155,6 @@ func (s *GRPCServer) GetActiveBooksByIDs(ctx context.Context, request *catalogv1
 }
 
 func isUUID(value string) bool {
-	if len(value) != 36 {
-		return false
-	}
-	for index := 0; index < len(value); index++ {
-		if index == 8 || index == 13 || index == 18 || index == 23 {
-			if value[index] != '-' {
-				return false
-			}
-			continue
-		}
-		character := value[index]
-		if !((character >= '0' && character <= '9') ||
-			(character >= 'a' && character <= 'f') ||
-			(character >= 'A' && character <= 'F')) {
-			return false
-		}
-	}
-	return true
+	_, err := uuid.Parse(value)
+	return err == nil
 }

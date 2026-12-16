@@ -2,10 +2,17 @@ package orders
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"bookstore/internal/messaging"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+var (
+	ErrOrderNotFound     = errors.New("заказ не найден")
+	ErrPaymentNotAllowed = errors.New("заказ нельзя оплатить в текущем статусе")
 )
 
 type PostgresRepository struct {
@@ -183,6 +190,119 @@ func (r *PostgresRepository) UpdateStatus(ctx context.Context, orderID, newStatu
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit update order status transaction: %w", err)
+	}
+	return nil
+}
+
+// RequestPayment меняет статус заказа и сохраняет команду оплаты в outbox одной транзакцией.
+func (r *PostgresRepository) RequestPayment(ctx context.Context, orderID, sessionID string) (string, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return "", fmt.Errorf("begin request payment transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var currentStatus string
+	var amountKopecks int64
+	if err := tx.QueryRow(ctx, `
+		SELECT status, total_kopecks FROM orders
+		WHERE id = $1::uuid AND customer_session_id = $2::uuid
+		FOR UPDATE
+	`, orderID, sessionID).Scan(&currentStatus, &amountKopecks); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", ErrOrderNotFound
+		}
+		return "", fmt.Errorf("read order before payment: %w", err)
+	}
+
+	if currentStatus == PaymentProcessing || currentStatus == Paid {
+		if err := tx.Commit(ctx); err != nil {
+			return "", fmt.Errorf("commit idempotent payment request: %w", err)
+		}
+		return currentStatus, nil
+	}
+	if currentStatus != PendingPayment {
+		return "", ErrPaymentNotAllowed
+	}
+
+	event := messaging.NewEvent(messaging.PaymentRequested, orderID, amountKopecks)
+	payload, err := event.Marshal()
+	if err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE orders SET status = $2, updated_at = now() WHERE id = $1::uuid
+	`, orderID, PaymentProcessing); err != nil {
+		return "", fmt.Errorf("mark order payment processing: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO order_status_history (order_id, previous_status, new_status, reason)
+		VALUES ($1::uuid, $2, $3, $4)
+	`, orderID, currentStatus, PaymentProcessing, "Запрошена оплата через имитацию эквайринга"); err != nil {
+		return "", fmt.Errorf("record payment status history: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO outbox (event_id, aggregate_id, event_type, payload)
+		VALUES ($1::uuid, $2, $3, $4::jsonb)
+	`, event.EventID, orderID, event.EventType, payload); err != nil {
+		return "", fmt.Errorf("save payment command to outbox: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", fmt.Errorf("commit payment request: %w", err)
+	}
+	return PaymentProcessing, nil
+}
+
+// ProcessPaymentResult идемпотентно переводит оплаченный заказ в PAID и записывает историю.
+func (r *PostgresRepository) ProcessPaymentResult(ctx context.Context, event messaging.Event) error {
+	if event.EventType != messaging.PaymentSucceeded {
+		return fmt.Errorf("unexpected payment result type %q", event.EventType)
+	}
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin apply payment result transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	insertInbox, err := tx.Exec(ctx, `
+		INSERT INTO inbox (event_id, event_type) VALUES ($1::uuid, $2)
+		ON CONFLICT (event_id) DO NOTHING
+	`, event.EventID, event.EventType)
+	if err != nil {
+		return fmt.Errorf("record received payment result: %w", err)
+	}
+	if insertInbox.RowsAffected() == 0 {
+		return tx.Commit(ctx)
+	}
+
+	var currentStatus string
+	var orderAmount int64
+	if err := tx.QueryRow(ctx, `
+		SELECT status, total_kopecks FROM orders WHERE id = $1::uuid FOR UPDATE
+	`, event.OrderID).Scan(&currentStatus, &orderAmount); err != nil {
+		return fmt.Errorf("read order for payment result: %w", err)
+	}
+	if currentStatus != Paid {
+		if currentStatus != PaymentProcessing || orderAmount != event.AmountKopecks {
+			return fmt.Errorf("payment result does not match order %s: status=%s amount=%d/%d", event.OrderID, currentStatus, event.AmountKopecks, orderAmount)
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE orders SET status = $2, updated_at = now() WHERE id = $1::uuid
+		`, event.OrderID, Paid); err != nil {
+			return fmt.Errorf("mark order paid: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO order_status_history (order_id, previous_status, new_status, reason)
+			VALUES ($1::uuid, $2, $3, $4)
+		`, event.OrderID, currentStatus, Paid, "Имитация эквайринга подтвердила оплату"); err != nil {
+			return fmt.Errorf("record paid status history: %w", err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE inbox SET processed_at = now() WHERE event_id = $1::uuid`, event.EventID); err != nil {
+		return fmt.Errorf("mark payment result processed: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit applied payment result: %w", err)
 	}
 	return nil
 }

@@ -103,6 +103,20 @@ services:
     networks:
       - bookstore
 
+  kafka-init:
+    image: apache/kafka:4.1.2
+    restart: "no"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic bookstore.payment.commands --partitions 1 --replication-factor 1
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic bookstore.payment.events --partitions 1 --replication-factor 1
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks:
+      - bookstore
+
   migrate-catalog:
     image: migrate/migrate:v4.20.1
     restart: "no"
@@ -252,6 +266,10 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      payment-service:
+        condition: service_healthy
 
   payment-service:
     <<: *go-service
@@ -267,8 +285,8 @@ services:
     depends_on:
       migrate-payments:
         condition: service_completed_successfully
-      kafka:
-        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
 
   delivery-service:
     <<: *go-service

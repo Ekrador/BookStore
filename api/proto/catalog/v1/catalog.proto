@@ -59,6 +59,16 @@ message InventoryAvailabilityIssue {
   string reason = 4;
 }
 
+// Запрос списания уже зарезервированных остатков после успешной оплаты.
+message ConsumeReservationRequest {
+  string order_id = 1;
+}
+
+// Ответ подтверждает, что резерв списан со склада.
+message ConsumeReservationResponse {
+  bool consumed = 1;
+}
+
 // Сервис предоставляет операции чтения каталога.
 service CatalogService {
   // Возвращает список активных книг.
@@ -69,4 +79,7 @@ service CatalogService {
 
   // Атомарно резервирует остатки всех позиций заказа.
   rpc ReserveInventory(ReserveInventoryRequest) returns (ReserveInventoryResponse);
+
+  // Списывает со склада остатки ранее зарезервированных позиций.
+  rpc ConsumeReservation(ConsumeReservationRequest) returns (ConsumeReservationResponse);
 }

@@ -1,14 +1,17 @@
 package orders
 
 import (
+	"bookstore/internal/messaging"
 	"context"
 	"time"
 )
 
 const (
-	PendingStock   = "PENDING_STOCK"
-	PendingPayment = "PENDING_PAYMENT"
-	Rejected       = "REJECTED"
+	PendingStock      = "PENDING_STOCK"
+	PendingPayment    = "PENDING_PAYMENT"
+	PaymentProcessing = "PAYMENT_PROCESSING"
+	Paid              = "PAID"
+	Rejected          = "REJECTED"
 )
 
 type Book struct {
@@ -45,6 +48,8 @@ type Repository interface {
 	Create(ctx context.Context, id, idempotencyKey string, order Order) (Order, bool, error)
 	ListBySession(ctx context.Context, sessionID string) ([]Order, error)
 	UpdateStatus(ctx context.Context, orderID, newStatus, reason string) error
+	RequestPayment(ctx context.Context, orderID, sessionID string) (string, error)
+	ProcessPaymentResult(ctx context.Context, event messaging.Event) error
 }
 
 type BookReader interface {

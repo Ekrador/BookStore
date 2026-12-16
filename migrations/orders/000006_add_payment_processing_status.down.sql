@@ -1,0 +1,7 @@
+UPDATE orders SET status = 'PENDING_PAYMENT' WHERE status = 'PAYMENT_PROCESSING';
+ALTER TABLE orders DROP CONSTRAINT orders_status_check;
+ALTER TABLE orders
+    ADD CONSTRAINT orders_status_check CHECK (status IN (
+        'PENDING_STOCK', 'PENDING_PAYMENT', 'PAID', 'CONFIRMED',
+        'SHIPPED', 'CANCELLED', 'REJECTED', 'DELIVERY_FAILED'
+    ));

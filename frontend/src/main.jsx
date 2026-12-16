@@ -47,6 +47,8 @@ function App() {
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [ordersError, setOrdersError] = useState('');
   const [ordersRevision, setOrdersRevision] = useState(0);
+  const [paymentBusyOrderID, setPaymentBusyOrderID] = useState('');
+  const [paymentError, setPaymentError] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -133,6 +135,16 @@ function App() {
 
     return () => controller.abort();
   }, [page, ordersRevision]);
+
+  useEffect(() => {
+    if (page !== 'orders' || !orders.some((order) => order.status === 'PAYMENT_PROCESSING')) {
+      return undefined;
+    }
+    const timerID = setInterval(() => {
+      setOrdersRevision((revision) => revision + 1);
+    }, 1000);
+    return () => clearInterval(timerID);
+  }, [page, orders]);
 
   function addToCart(book) {
     if (!cartHydrated) return;
@@ -248,6 +260,26 @@ function App() {
       setOrderError(requestError.message || 'Не удалось связаться с магазином');
     } finally {
       setOrderBusy(false);
+    }
+  }
+
+  async function payOrder(order) {
+    setPaymentBusyOrderID(order.id);
+    setPaymentError('');
+    try {
+      const response = await fetch(`/api/orders/${encodeURIComponent(order.id)}/pay`, { method: 'POST' });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || 'Не удалось начать оплату');
+      }
+      setOrders((current) => current.map((item) => (
+        item.id === order.id ? { ...item, status: result.status } : item
+      )));
+      setOrdersRevision((revision) => revision + 1);
+    } catch (requestError) {
+      setPaymentError(requestError.message || 'Не удалось связаться с магазином');
+    } finally {
+      setPaymentBusyOrderID('');
     }
   }
 
@@ -431,6 +463,7 @@ function App() {
         {page === 'orders' && (
           <section className="orders-page">
             <h2>Мои заказы</h2>
+            {paymentError && <p className="error">{paymentError}</p>}
             {createdOrder && <p className="order-success">Заказ {createdOrder.id} создан. Статус: {orderStatusLabels[createdOrder.status] || createdOrder.status}.</p>}
             {ordersLoading && <p>Загружаем заказы…</p>}
             {ordersError && <p className="error">{ordersError}</p>}
@@ -451,6 +484,18 @@ function App() {
                   ))}
                 </ul>
                 <p className="order-total">Итого: {rubles.format(order.total_kopecks / 100)}</p>
+                {order.status === 'PENDING_PAYMENT' && (
+                  <button
+                    type="button"
+                    disabled={paymentBusyOrderID === order.id}
+                    onClick={() => payOrder(order)}
+                  >
+                    {paymentBusyOrderID === order.id ? 'Оплачиваем заказ…' : 'Оплатить'}
+                  </button>
+                )}
+                {order.status === 'PAYMENT_PROCESSING' && (
+                  <p className="payment-progress" role="status">Оплачиваем заказ…</p>
+                )}
               </article>
             ))}
           </section>

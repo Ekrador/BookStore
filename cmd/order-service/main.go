@@ -5,10 +5,13 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	catalogv1 "bookstore/gen/go/catalog/v1"
 	"bookstore/internal/healthserver"
+	"bookstore/internal/messaging"
 	"bookstore/internal/orders"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -36,6 +39,10 @@ func main() {
 	redisAddr := os.Getenv("REDIS_ADDR")
 	if redisAddr == "" {
 		log.Fatal("REDIS_ADDR is required")
+	}
+	brokers := os.Getenv("KAFKA_BROKERS")
+	if brokers == "" {
+		log.Fatal("KAFKA_BROKERS is required")
 	}
 
 	startupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -66,19 +73,55 @@ func main() {
 	defer catalogConn.Close()
 
 	repository := orders.NewPostgresRepository(pool)
-	bookReader := catalogBookReader{client: catalogv1.NewCatalogServiceClient(catalogConn)}
+	catalogClient := catalogv1.NewCatalogServiceClient(catalogConn)
+	bookReader := catalogBookReader{client: catalogClient}
 	cartStore := orders.NewRedisCartStore(redisClient, 30*24*time.Hour)
 	handler := orders.NewHTTPHandler(repository, bookReader, cartStore)
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /orders", handler.CreateOrder)
+	mux.HandleFunc("POST /orders/{orderID}/pay", handler.PayOrder)
 	mux.HandleFunc("GET /orders", handler.ListOrders)
 	mux.HandleFunc("GET /cart", handler.GetCart)
 	mux.HandleFunc("PUT /cart", handler.PutCart)
 	mux.HandleFunc("DELETE /cart", handler.ClearCart)
 
+	writer := messaging.NewWriter(brokers, messaging.PaymentCommandsTopic)
+	defer writer.Close()
+	reader := messaging.NewReader(brokers, messaging.PaymentEventsTopic, "bookstore-order-service")
+	workerCtx, cancelWorkers := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	outboxDone := make(chan struct{})
+	go func() {
+		defer close(outboxDone)
+		messaging.RunOutbox(workerCtx, pool, writer, log.Default())
+	}()
+	consumerDone := make(chan struct{})
+	go func() {
+		defer close(consumerDone)
+		messaging.RunConsumer(workerCtx, reader, log.Default(), func(messageCtx context.Context, message messaging.Message) error {
+			event, err := messaging.ParseEvent(message.Value)
+			if err != nil {
+				return err
+			}
+			if event.EventType != messaging.PaymentSucceeded {
+				log.Printf("skip unexpected payment event type %q", event.EventType)
+				return nil
+			}
+			if _, err := catalogClient.ConsumeReservation(messageCtx, &catalogv1.ConsumeReservationRequest{OrderId: event.OrderID}); err != nil {
+				return err
+			}
+			return repository.ProcessPaymentResult(messageCtx, event)
+		})
+	}()
+
 	if err := healthserver.RunWithHandler("order-service", mux); err != nil {
+		cancelWorkers()
+		<-consumerDone
+		<-outboxDone
 		log.Fatal(err)
 	}
+	cancelWorkers()
+	<-consumerDone
+	<-outboxDone
 }
 
 type catalogBookReader struct {

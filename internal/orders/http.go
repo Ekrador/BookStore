@@ -2,8 +2,6 @@ package orders
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,7 +11,9 @@ import (
 	"net/mail"
 	"strings"
 	"time"
+	"uuid"
 
+	"bookstore/internal/messaging"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -235,6 +235,39 @@ func (h *HTTPHandler) ListOrders(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (h *HTTPHandler) PayOrder(w http.ResponseWriter, r *http.Request) {
+	orderID := strings.TrimSpace(r.PathValue("orderID"))
+	if !isUUID(orderID) {
+		writeError(w, http.StatusBadRequest, "Некорректный идентификатор заказа")
+		return
+	}
+	sessionID, err := ensureGuestSession(w, r)
+	if err != nil {
+		log.Printf("create guest session: %v", err)
+		writeError(w, http.StatusInternalServerError, "Не удалось создать сессию магазина")
+		return
+	}
+	statusValue, err := h.repository.RequestPayment(r.Context(), orderID, sessionID)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrOrderNotFound):
+			writeError(w, http.StatusNotFound, "Заказ не найден")
+		case errors.Is(err, ErrPaymentNotAllowed):
+			writeError(w, http.StatusConflict, "Этот заказ сейчас нельзя оплатить")
+		default:
+			log.Printf("request payment for order %s: %v", orderID, err)
+			writeError(w, http.StatusInternalServerError, "Не удалось начать оплату")
+		}
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(struct {
+		ID     string `json:"id"`
+		Status string `json:"status"`
+	}{ID: orderID, Status: statusValue})
+}
+
 type cartItemResponse struct {
 	ID                int64  `json:"id"`
 	Title             string `json:"title"`
@@ -372,10 +405,7 @@ func ensureGuestSession(w http.ResponseWriter, r *http.Request) (string, error) 
 		return strings.ToLower(cookie.Value), nil
 	}
 
-	sessionID, err := newUUID()
-	if err != nil {
-		return "", err
-	}
+	sessionID := messaging.NewUUID()
 	http.SetCookie(w, &http.Cookie{
 		Name:     guestSessionCookie,
 		Value:    sessionID,
@@ -419,34 +449,8 @@ func validateCustomer(request createOrderRequest) string {
 }
 
 func isUUID(value string) bool {
-	if len(value) != 36 {
-		return false
-	}
-	for index, character := range value {
-		if index == 8 || index == 13 || index == 18 || index == 23 {
-			if character != '-' {
-				return false
-			}
-			continue
-		}
-		if !((character >= '0' && character <= '9') ||
-			(character >= 'a' && character <= 'f') ||
-			(character >= 'A' && character <= 'F')) {
-			return false
-		}
-	}
-	return true
-}
-
-func newUUID() (string, error) {
-	var value [16]byte
-	if _, err := rand.Read(value[:]); err != nil {
-		return "", err
-	}
-	value[6] = (value[6] & 0x0f) | 0x40
-	value[8] = (value[8] & 0x3f) | 0x80
-	encoded := hex.EncodeToString(value[:])
-	return encoded[:8] + "-" + encoded[8:12] + "-" + encoded[12:16] + "-" + encoded[16:20] + "-" + encoded[20:], nil
+	_, err := uuid.Parse(value)
+	return err == nil
 }
 
 func writeError(w http.ResponseWriter, statusCode int, message string) {

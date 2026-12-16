@@ -151,6 +151,8 @@ button:disabled { opacity: .6; cursor: wait; }
 
 .order-card .order-total { margin-bottom: 0; }
 
+.payment-progress { margin-bottom: 0; color: #8a5a20; font-weight: 600; }
+
 @media (max-width: 640px) {
   .page { padding: 12px; }
   .book { flex-wrap: wrap; gap: 12px; }

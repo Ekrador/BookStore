@@ -22,6 +22,7 @@ const (
 	CatalogService_ListActiveBooks_FullMethodName     = "/bookstore.catalog.v1.CatalogService/ListActiveBooks"
 	CatalogService_GetActiveBooksByIDs_FullMethodName = "/bookstore.catalog.v1.CatalogService/GetActiveBooksByIDs"
 	CatalogService_ReserveInventory_FullMethodName    = "/bookstore.catalog.v1.CatalogService/ReserveInventory"
+	CatalogService_ConsumeReservation_FullMethodName  = "/bookstore.catalog.v1.CatalogService/ConsumeReservation"
 )
 
 // CatalogServiceClient is the client API for CatalogService service.
@@ -36,6 +37,8 @@ type CatalogServiceClient interface {
 	GetActiveBooksByIDs(ctx context.Context, in *GetActiveBooksByIDsRequest, opts ...grpc.CallOption) (*GetActiveBooksByIDsResponse, error)
 	// Атомарно резервирует остатки всех позиций заказа.
 	ReserveInventory(ctx context.Context, in *ReserveInventoryRequest, opts ...grpc.CallOption) (*ReserveInventoryResponse, error)
+	// Списывает со склада остатки ранее зарезервированных позиций.
+	ConsumeReservation(ctx context.Context, in *ConsumeReservationRequest, opts ...grpc.CallOption) (*ConsumeReservationResponse, error)
 }
 
 type catalogServiceClient struct {
@@ -76,6 +79,16 @@ func (c *catalogServiceClient) ReserveInventory(ctx context.Context, in *Reserve
 	return out, nil
 }
 
+func (c *catalogServiceClient) ConsumeReservation(ctx context.Context, in *ConsumeReservationRequest, opts ...grpc.CallOption) (*ConsumeReservationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ConsumeReservationResponse)
+	err := c.cc.Invoke(ctx, CatalogService_ConsumeReservation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CatalogServiceServer is the server API for CatalogService service.
 // All implementations must embed UnimplementedCatalogServiceServer
 // for forward compatibility.
@@ -88,6 +101,8 @@ type CatalogServiceServer interface {
 	GetActiveBooksByIDs(context.Context, *GetActiveBooksByIDsRequest) (*GetActiveBooksByIDsResponse, error)
 	// Атомарно резервирует остатки всех позиций заказа.
 	ReserveInventory(context.Context, *ReserveInventoryRequest) (*ReserveInventoryResponse, error)
+	// Списывает со склада остатки ранее зарезервированных позиций.
+	ConsumeReservation(context.Context, *ConsumeReservationRequest) (*ConsumeReservationResponse, error)
 	mustEmbedUnimplementedCatalogServiceServer()
 }
 
@@ -106,6 +121,9 @@ func (UnimplementedCatalogServiceServer) GetActiveBooksByIDs(context.Context, *G
 }
 func (UnimplementedCatalogServiceServer) ReserveInventory(context.Context, *ReserveInventoryRequest) (*ReserveInventoryResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReserveInventory not implemented")
+}
+func (UnimplementedCatalogServiceServer) ConsumeReservation(context.Context, *ConsumeReservationRequest) (*ConsumeReservationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ConsumeReservation not implemented")
 }
 func (UnimplementedCatalogServiceServer) mustEmbedUnimplementedCatalogServiceServer() {}
 func (UnimplementedCatalogServiceServer) testEmbeddedByValue()                        {}
@@ -182,6 +200,24 @@ func _CatalogService_ReserveInventory_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CatalogService_ConsumeReservation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ConsumeReservationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CatalogServiceServer).ConsumeReservation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CatalogService_ConsumeReservation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CatalogServiceServer).ConsumeReservation(ctx, req.(*ConsumeReservationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // CatalogService_ServiceDesc is the grpc.ServiceDesc for CatalogService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -200,6 +236,10 @@ var CatalogService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReserveInventory",
 			Handler:    _CatalogService_ReserveInventory_Handler,
+		},
+		{
+			MethodName: "ConsumeReservation",
+			Handler:    _CatalogService_ConsumeReservation_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

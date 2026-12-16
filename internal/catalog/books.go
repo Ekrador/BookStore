@@ -13,6 +13,7 @@ var (
 	ErrBookUnavailable       = errors.New("книга отсутствует, неактивна или не учтена на складе")
 	ErrInsufficientInventory = errors.New("недостаточно свободного остатка")
 	ErrReservationConflict   = errors.New("заказ уже имеет другое состояние резервирования")
+	ErrReservationNotFound   = errors.New("резерв заказа не найден")
 )
 
 type ReservationItem struct {
@@ -282,6 +283,99 @@ func (r *PostgresRepository) ReleaseExpiredReservations(ctx context.Context) err
 	`
 	if _, err := r.pool.Exec(ctx, query); err != nil {
 		return fmt.Errorf("release expired inventory reservations: %w", err)
+	}
+	return nil
+}
+
+// ConsumeReservation списывает со склада все ранее зарезервированные позиции заказа.
+// Повторный вызов для уже списанного резерва безопасен.
+func (r *PostgresRepository) ConsumeReservation(ctx context.Context, orderID string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin consume inventory reservation transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	const lockOrder = `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`
+	if _, err := tx.Exec(ctx, lockOrder, orderID); err != nil {
+		return fmt.Errorf("lock inventory reservation for consumption: %w", err)
+	}
+
+	const selectReservations = `
+		SELECT book_id, quantity, status
+		FROM inventory_reservations
+		WHERE order_id = $1::uuid
+		ORDER BY book_id
+		FOR UPDATE
+	`
+	rows, err := tx.Query(ctx, selectReservations, orderID)
+	if err != nil {
+		return fmt.Errorf("query reservation before consumption: %w", err)
+	}
+	type reservation struct {
+		bookID   int64
+		quantity int32
+		status   string
+	}
+	reservations := make([]reservation, 0)
+	for rows.Next() {
+		var item reservation
+		if err := rows.Scan(&item.bookID, &item.quantity, &item.status); err != nil {
+			rows.Close()
+			return fmt.Errorf("scan reservation before consumption: %w", err)
+		}
+		reservations = append(reservations, item)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return fmt.Errorf("iterate reservations before consumption: %w", err)
+	}
+	rows.Close()
+	if len(reservations) == 0 {
+		return ErrReservationNotFound
+	}
+
+	allConsumed := true
+	for _, item := range reservations {
+		if item.status != "consumed" {
+			allConsumed = false
+		}
+		if item.status != "consumed" && item.status != "reserved" {
+			return ErrReservationConflict
+		}
+	}
+	if allConsumed {
+		return tx.Commit(ctx)
+	}
+	for _, item := range reservations {
+		if item.status == "consumed" {
+			return ErrReservationConflict
+		}
+		const updateInventory = `
+			UPDATE inventory
+			SET quantity = quantity - $2,
+				reserved_quantity = reserved_quantity - $2,
+				updated_at = now()
+			WHERE book_id = $1 AND quantity >= $2 AND reserved_quantity >= $2
+		`
+		result, err := tx.Exec(ctx, updateInventory, item.bookID, item.quantity)
+		if err != nil {
+			return fmt.Errorf("deduct inventory for book %d: %w", item.bookID, err)
+		}
+		if result.RowsAffected() != 1 {
+			return fmt.Errorf("inventory invariant failed while consuming reservation for book %d", item.bookID)
+		}
+		const markConsumed = `
+			UPDATE inventory_reservations
+			SET status = 'consumed', updated_at = now()
+			WHERE order_id = $1::uuid AND book_id = $2 AND status = 'reserved'
+		`
+		if _, err := tx.Exec(ctx, markConsumed, orderID, item.bookID); err != nil {
+			return fmt.Errorf("mark reservation consumed for book %d: %w", item.bookID, err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit inventory reservation consumption: %w", err)
 	}
 	return nil
 }
